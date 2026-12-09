@@ -30,8 +30,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyProduct("NillyView Pro")]
 [assembly: AssemblyCopyright("Copyright (c) Nilly graphics (Sotiris Christos)")]
-[assembly: AssemblyVersion("1.3.6.0")]
-[assembly: AssemblyFileVersion("1.3.6.0")]
+[assembly: AssemblyVersion("1.3.7.0")]
+[assembly: AssemblyFileVersion("1.3.7.0")]
 
 namespace NillyViewPro
 {
@@ -52,6 +52,7 @@ namespace NillyViewPro
         private static long _byeTicks = 0;
         private static long _startTicks = DateTime.UtcNow.Ticks;
         private static TcpListener _listener;
+        private static int _listenPort = 0;
 
         // Tier 1: Direct browser-native stream (< 3 ms, zero decode latency!)
         private static readonly HashSet<string> WebNativeExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -205,6 +206,11 @@ namespace NillyViewPro
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i];
+                if (string.Equals(a, "--uninstall", StringComparison.OrdinalIgnoreCase))
+                {
+                    RunStandaloneUninstall();
+                    return 0;
+                }
                 if (string.Equals(a, "--test-server", StringComparison.OrdinalIgnoreCase))
                     testServerMode = true;
                 else if (string.Equals(a, "--info-file", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
@@ -243,6 +249,7 @@ namespace NillyViewPro
 
             _token = GenerateToken();
             int port = StartLoopbackListener();
+            _listenPort = port;
             if (port <= 0)
             {
                 if (!testServerMode)
@@ -472,6 +479,11 @@ namespace NillyViewPro
                 {
                     HttpRequest req = ReadHttpRequest(stream);
                     if (req == null) return;
+                    if (!IsAllowedLoopbackHost(req))
+                    {
+                        SendResponse(stream, 403, "Forbidden", "text/plain", Encoding.ASCII.GetBytes("Forbidden host"), null);
+                        return;
+                    }
                     if (req.Path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
                         HandleApi(client, stream, req);
                     else
@@ -591,11 +603,38 @@ namespace NillyViewPro
             return _currentIndex;
         }
 
+        private static bool IsAllowedLoopbackHost(HttpRequest req)
+        {
+            string host;
+            if (!req.Headers.TryGetValue("Host", out host) || string.IsNullOrEmpty(host)) return false;
+            string h = host.Trim().ToLowerInvariant();
+            string p = _listenPort.ToString(CultureInfo.InvariantCulture);
+            return h == ("127.0.0.1:" + p) || h == ("localhost:" + p) || h == "127.0.0.1" || h == "localhost";
+        }
+
+        private static bool IsAllowedApiOrigin(HttpRequest req)
+        {
+            string origin;
+            if (req.Headers.TryGetValue("Origin", out origin) && !string.IsNullOrEmpty(origin))
+            {
+                string o = origin.Trim().ToLowerInvariant();
+                string p = _listenPort.ToString(CultureInfo.InvariantCulture);
+                if (o != ("http://127.0.0.1:" + p) && o != ("http://localhost:" + p)) return false;
+            }
+            string fetchSite;
+            if (req.Headers.TryGetValue("Sec-Fetch-Site", out fetchSite) && !string.IsNullOrEmpty(fetchSite))
+            {
+                string fs = fetchSite.Trim().ToLowerInvariant();
+                if (fs != "same-origin" && fs != "none") return false;
+            }
+            return true;
+        }
+
         private static void HandleApi(TcpClient client, NetworkStream stream, HttpRequest req)
         {
-            if (!VerifyToken(req))
+            if (!IsAllowedApiOrigin(req) || !VerifyToken(req))
             {
-                SendResponse(stream, 403, "Forbidden", "text/plain", Encoding.ASCII.GetBytes("Invalid token"), null);
+                SendResponse(stream, 403, "Forbidden", "text/plain", Encoding.ASCII.GetBytes("Forbidden"), null);
                 return;
             }
 
@@ -745,7 +784,7 @@ namespace NillyViewPro
                 else if (string.Equals(app, "calc", StringComparison.OrdinalIgnoreCase))
                 {
                     string calcExe = FindSiblingExe("NillyCalcPro", "NillyCalcPro.exe");
-                    string arg = (!string.IsNullOrEmpty(hex) && hex.StartsWith("#")) ? ("--hex \"" + hex.Replace("\"", "") + "\"") : "";
+                    string arg = (!string.IsNullOrEmpty(hex) && System.Text.RegularExpressions.Regex.IsMatch(hex, "^#[0-9A-Fa-f]{6}$")) ? ("--hex " + hex) : "";
                     if (calcExe != null)
                         try { Process.Start(new ProcessStartInfo(calcExe, arg) { WorkingDirectory = Path.GetDirectoryName(calcExe), UseShellExecute = true }); } catch { }
                 }
@@ -989,16 +1028,23 @@ namespace NillyViewPro
             string ext = Path.GetExtension(filePath).ToLowerInvariant();
             Dictionary<string, string> hdr = new Dictionary<string, string>();
 
-            // TIER 1: Direct web-native stream (< 3 ms!)
+            // TIER 1: Direct web-native stream (< 3 ms, bounded size & sandboxed SVG!)
             if (WebNativeExts.Contains(ext))
             {
+                long fLen = new FileInfo(filePath).Length;
+                if (fLen > 200L * 1024L * 1024L)
+                {
+                    SendResponse(stream, 413, "Payload Too Large", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Το αρχείο υπερβαίνει το ασφαλές όριο (200 MB)."), null);
+                    return;
+                }
                 byte[] raw = File.ReadAllBytes(filePath);
                 hdr["X-Decode-Tier"] = "Native";
+                if (ext == ".svg") hdr["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
                 SendResponse(stream, 200, "OK", GetMimeType(ext), raw, hdr);
                 return;
             }
 
-            // TIER 1B: Compressed SVG (.svgz)
+            // TIER 1B: Compressed SVG (.svgz) — bounded 32 MB decompression against GZip bombs
             if (ext == ".svgz")
             {
                 try
@@ -1007,8 +1053,18 @@ namespace NillyViewPro
                     using (GZipStream gz = new GZipStream(fs, CompressionMode.Decompress))
                     using (MemoryStream ms = new MemoryStream())
                     {
-                        gz.CopyTo(ms);
+                        byte[] zbuf = new byte[16384];
+                        int zn;
+                        long ztotal = 0;
+                        const long MaxSvgzBytes = 32L * 1024L * 1024L;
+                        while ((zn = gz.Read(zbuf, 0, zbuf.Length)) > 0)
+                        {
+                            ztotal += zn;
+                            if (ztotal > MaxSvgzBytes) throw new InvalidDataException("SVGZ size limit exceeded");
+                            ms.Write(zbuf, 0, zn);
+                        }
                         hdr["X-Decode-Tier"] = "GZip-SVG";
+                        hdr["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
                         SendResponse(stream, 200, "OK", "image/svg+xml; charset=utf-8", ms.ToArray(), hdr);
                         return;
                     }
@@ -1070,8 +1126,13 @@ namespace NillyViewPro
             // SVG thumbnails render natively in browser!
             if (ext == ".svg")
             {
-                SendResponse(stream, 200, "OK", "image/svg+xml", File.ReadAllBytes(filePath), null);
-                return;
+                if (new FileInfo(filePath).Length <= 32L * 1024L * 1024L)
+                {
+                    Dictionary<string, string> sh = new Dictionary<string, string>();
+                    sh["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
+                    SendResponse(stream, 200, "OK", "image/svg+xml", File.ReadAllBytes(filePath), sh);
+                    return;
+                }
             }
 
             byte[] thumb = TryDecodeWithShell(filePath, 180);
@@ -1202,25 +1263,29 @@ namespace NillyViewPro
                     int width = (int)ReadBE32(br);
                     int depth = ReadBE16(br);
                     int colorMode = ReadBE16(br); // 1=Gray, 3=RGB, 4=CMYK
+                    if (channels < 1 || channels > 56 || width <= 0 || height <= 0) return null;
 
                     uint colorDataLen = ReadBE32(br);
+                    if (fs.Position + colorDataLen > fs.Length) return null;
                     fs.Seek(colorDataLen, SeekOrigin.Current);
 
                     // Image Resources Section (check for embedded JPEG preview 1036/1033 as fallback)
                     uint resLen = ReadBE32(br);
-                    long resEnd = fs.Position + resLen;
+                    long resEnd = Math.Min(fs.Length, fs.Position + resLen);
                     byte[] embeddedJpg = null;
                     while (fs.Position + 12 <= resEnd)
                     {
                         byte[] rSig = br.ReadBytes(4);
-                        if (rSig[0] != '8' || rSig[1] != 'B' || rSig[2] != 'I' || rSig[3] != 'M') break;
+                        if (rSig.Length < 4 || rSig[0] != '8' || rSig[1] != 'B' || rSig[2] != 'I' || rSig[3] != 'M') break;
                         int resId = ReadBE16(br);
                         byte nameLen = br.ReadByte();
                         int namePad = ((nameLen + 1) % 2 == 0) ? nameLen : (nameLen + 1);
+                        if (fs.Position + namePad + 4 > resEnd) break;
                         fs.Seek(namePad, SeekOrigin.Current);
                         uint dataLen = ReadBE32(br);
                         long nextPos = fs.Position + dataLen + (dataLen % 2);
-                        if ((resId == 1036 || resId == 1033) && dataLen > 28)
+                        if (nextPos > resEnd || nextPos < fs.Position) break;
+                        if ((resId == 1036 || resId == 1033) && dataLen > 28 && dataLen <= 32U * 1024U * 1024U)
                         {
                             fs.Seek(28, SeekOrigin.Current);
                             embeddedJpg = br.ReadBytes((int)(dataLen - 28));
@@ -1230,11 +1295,14 @@ namespace NillyViewPro
                     fs.Seek(resEnd, SeekOrigin.Begin);
 
                     // Skip Layer & Mask Info to reach Composite Image Data!
-                    uint layerLen = ReadBE32(br);
-                    fs.Seek(layerLen, SeekOrigin.Current);
+                    if (fs.Position + 4 <= fs.Length)
+                    {
+                        uint layerLen = ReadBE32(br);
+                        if (fs.Position + layerLen <= fs.Length) fs.Seek(layerLen, SeekOrigin.Current);
+                    }
 
                     // Attempt full-res Composite decode for 8-bit RGB/RGBA/Gray/CMYK (<= 6000px)
-                    if (depth == 8 && width > 0 && height > 0 && width <= 6000 && height <= 6000 &&
+                    if (depth == 8 && width <= 6000 && height <= 6000 &&
                         (colorMode == 1 || colorMode == 3 || colorMode == 4) && fs.Position + 2 < fs.Length)
                     {
                         int comp = ReadBE16(br); // 0=Raw, 1=RLE PackBits
@@ -1243,29 +1311,42 @@ namespace NillyViewPro
                             int planeCount = Math.Min(channels, 4);
                             byte[][] planes = new byte[planeCount][];
                             int planeSize = width * height;
+                            bool okPlanes = true;
 
                             if (comp == 0)
                             {
-                                for (int c = 0; c < planeCount; c++) planes[c] = br.ReadBytes(planeSize);
+                                for (int c = 0; c < planeCount; c++)
+                                {
+                                    planes[c] = br.ReadBytes(planeSize);
+                                    if (planes[c].Length < planeSize) { okPlanes = false; break; }
+                                }
                             }
                             else
                             {
-                                ushort[] rowLens = new ushort[channels * height];
-                                for (int r = 0; r < rowLens.Length; r++) rowLens[r] = (ushort)ReadBE16(br);
-                                for (int c = 0; c < planeCount; c++)
+                                long rowCount = (long)channels * height;
+                                if (rowCount <= 0 || rowCount > 500000L) okPlanes = false;
+                                else
                                 {
-                                    byte[] p = new byte[planeSize];
-                                    for (int y = 0; y < height; y++)
+                                    ushort[] rowLens = new ushort[(int)rowCount];
+                                    for (int r = 0; r < rowLens.Length; r++) rowLens[r] = (ushort)ReadBE16(br);
+                                    for (int c = 0; c < planeCount; c++)
                                     {
-                                        byte[] srcRow = br.ReadBytes(rowLens[c * height + y]);
-                                        UnpackBits(srcRow, p, y * width, width);
+                                        byte[] p = new byte[planeSize];
+                                        for (int y = 0; y < height; y++)
+                                        {
+                                            byte[] srcRow = br.ReadBytes(rowLens[c * height + y]);
+                                            UnpackBits(srcRow, p, y * width, width);
+                                        }
+                                        planes[c] = p;
                                     }
-                                    planes[c] = p;
                                 }
                             }
 
-                            byte[] png = ComposePsdPlanesToPng(width, height, colorMode, planeCount, planes);
-                            if (png != null) { mime = "image/png"; return png; }
+                            if (okPlanes)
+                            {
+                                byte[] png = ComposePsdPlanesToPng(width, height, colorMode, planeCount, planes);
+                                if (png != null) { mime = "image/png"; return png; }
+                            }
                         }
                     }
 
@@ -1350,6 +1431,7 @@ namespace NillyViewPro
         {
             try
             {
+                if (new FileInfo(filePath).Length > 100L * 1024L * 1024L) return null;
                 byte[] d = File.ReadAllBytes(filePath);
                 if (d.Length < 18) return null;
                 int idLen = d[0];
@@ -1359,7 +1441,7 @@ namespace NillyViewPro
                 int h = d[14] | (d[15] << 8);
                 int bpp = d[16];
                 bool topOrigin = (d[17] & 0x20) != 0;
-                if (w <= 0 || h <= 0 || (bpp != 24 && bpp != 32)) return null;
+                if (w <= 0 || h <= 0 || w > 16000 || h > 16000 || (long)w * h > 64000000L || (bpp != 24 && bpp != 32)) return null;
 
                 int bytesPerPx = bpp / 8;
                 int pos = 18 + idLen;
@@ -1420,8 +1502,8 @@ namespace NillyViewPro
             bgra[o] = b; bgra[o + 1] = g; bgra[o + 2] = r; bgra[o + 3] = a;
         }
 
-        private static int ReadBE16(BinaryReader br) { byte[] b = br.ReadBytes(2); return (b[0] << 8) | b[1]; }
-        private static uint ReadBE32(BinaryReader br) { byte[] b = br.ReadBytes(4); return ((uint)b[0] << 24) | ((uint)b[1] << 16) | ((uint)b[2] << 8) | b[3]; }
+        private static int ReadBE16(BinaryReader br) { byte[] b = br.ReadBytes(2); if (b.Length < 2) throw new EndOfStreamException(); return (b[0] << 8) | b[1]; }
+        private static uint ReadBE32(BinaryReader br) { byte[] b = br.ReadBytes(4); if (b.Length < 4) throw new EndOfStreamException(); return ((uint)b[0] << 24) | ((uint)b[1] << 16) | ((uint)b[2] << 8) | b[3]; }
 
         // Windows Shell High-Res Thumbnail/Preview Fallback (STA COM)
         private static byte[] TryDecodeWithShell(string filePath, int maxDim)
@@ -1435,20 +1517,24 @@ namespace NillyViewPro
                     IShellItemImageFactory factory;
                     int hr = SHCreateItemFromParsingName(filePath, IntPtr.Zero, ref g, out factory);
                     if (hr != 0 || factory == null) return;
-                    IntPtr hbm;
-                    SHELL_SIZE sz = new SHELL_SIZE { cx = maxDim, cy = maxDim };
-                    hr = factory.GetImage(sz, 0x00000008 /* SIIGBF_BIGGERSIZEOK */, out hbm);
-                    if (hr != 0 || hbm == IntPtr.Zero) return;
                     try
                     {
-                        using (Bitmap bmp = Image.FromHbitmap(hbm))
-                        using (MemoryStream ms = new MemoryStream())
+                        IntPtr hbm;
+                        SHELL_SIZE sz = new SHELL_SIZE { cx = maxDim, cy = maxDim };
+                        hr = factory.GetImage(sz, 0x00000008 /* SIIGBF_BIGGERSIZEOK */, out hbm);
+                        if (hr != 0 || hbm == IntPtr.Zero) return;
+                        try
                         {
-                            bmp.Save(ms, ImageFormat.Png);
-                            result = ms.ToArray();
+                            using (Bitmap bmp = Image.FromHbitmap(hbm))
+                            using (MemoryStream ms = new MemoryStream())
+                            {
+                                bmp.Save(ms, ImageFormat.Png);
+                                result = ms.ToArray();
+                            }
                         }
+                        finally { DeleteObject(hbm); }
                     }
-                    finally { DeleteObject(hbm); }
+                    finally { try { Marshal.FinalReleaseComObject(factory); } catch { } }
                 }
                 catch { }
             });
@@ -1892,6 +1978,28 @@ namespace NillyViewPro
             SendResponse(stream, 200, "OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json), null);
         }
 
+        private static void RunStandaloneUninstall()
+        {
+            try
+            {
+                try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\NillyViewPro.Image", false); } catch { }
+                try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\Applications\NillyViewPro.exe", false); } catch { }
+                try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\NillyGraphics\NillyViewPro", false); } catch { }
+                try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\RegisteredApplications", true)) { if (k != null) k.DeleteValue("NillyViewPro", false); } } catch { }
+                foreach (string ext in SupportedExts)
+                {
+                    try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Classes\" + ext + @"\OpenWithProgids", true)) { if (k != null) k.DeleteValue("NillyViewPro.Image", false); } } catch { }
+                }
+                string[] lnks = new string[] {
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "NillyView Pro.lnk"),
+                    Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Nilly graphics"), "NillyView Pro.lnk")
+                };
+                for (int i = 0; i < lnks.Length; i++) { try { if (File.Exists(lnks[i])) File.Delete(lnks[i]); } catch { } }
+                try { SHChangeNotify(0x08000000, 0x2000, IntPtr.Zero, IntPtr.Zero); } catch { }
+            }
+            catch { }
+        }
+
         private static void SendResponse(NetworkStream stream, int status, string reason, string contentType, byte[] body, Dictionary<string, string> extraHeaders)
         {
             int len = body != null ? body.Length : 0;
@@ -1900,6 +2008,13 @@ namespace NillyViewPro
             if (!string.IsNullOrEmpty(contentType)) sb.Append("Content-Type: ").Append(contentType).Append("\r\n");
             sb.Append("Content-Length: ").Append(len).Append("\r\n");
             sb.Append("Cache-Control: no-store\r\n");
+            sb.Append("X-Content-Type-Options: nosniff\r\n");
+            sb.Append("X-Frame-Options: DENY\r\n");
+            sb.Append("Referrer-Policy: no-referrer\r\n");
+            sb.Append("Cross-Origin-Resource-Policy: same-origin\r\n");
+            bool hasCustomCsp = extraHeaders != null && extraHeaders.ContainsKey("Content-Security-Policy");
+            if (!hasCustomCsp && !string.IsNullOrEmpty(contentType) && contentType.StartsWith("text/html", StringComparison.OrdinalIgnoreCase))
+                sb.Append("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n");
             sb.Append("Connection: close\r\n");
             if (extraHeaders != null)
                 foreach (KeyValuePair<string, string> kv in extraHeaders)
@@ -2058,10 +2173,16 @@ namespace NillyViewPro
             if (!TryParseVer(tag, out remVer) || remVer <= curVer)
                 throw new System.InvalidOperationException("Έχεις ήδη την τελευταία έκδοση.");
 
-            string zipName = pkgPrefix + "-" + tag + "-Portable.zip";
-            string expectedUrl = "https://github.com/nillynp/" + repoName + "/releases/download/" + tag + "/" + zipName;
+            bool standaloneSingleExe = !System.IO.File.Exists(System.IO.Path.Combine(appDir, "desktop\\NillyViewPro.cs"));
+            string zipName = pkgPrefix + "-" + tag + (standaloneSingleExe ? "-Windows.zip" : "-Portable.zip");
             string blk = ExtractAssetBlock(relJson, zipName);
-            if (string.IsNullOrEmpty(blk)) throw new System.IO.FileNotFoundException("Δεν βρέθηκε το Portable ZIP.");
+            if (string.IsNullOrEmpty(blk) && standaloneSingleExe)
+            {
+                zipName = pkgPrefix + "-" + tag + "-Portable.zip";
+                blk = ExtractAssetBlock(relJson, zipName);
+            }
+            string expectedUrl = "https://github.com/nillynp/" + repoName + "/releases/download/" + tag + "/" + zipName;
+            if (string.IsNullOrEmpty(blk)) throw new System.IO.FileNotFoundException("Δεν βρέθηκε το πακέτο ενημέρωσης ZIP.");
             if (!System.Text.RegularExpressions.Regex.IsMatch(blk, "\"state\"\\s*:\\s*\"uploaded\""))
                 throw new System.IO.InvalidDataException("Το αρχείο δεν είναι έτοιμο.");
             System.Text.RegularExpressions.Match um = System.Text.RegularExpressions.Regex.Match(blk, "\"browser_download_url\"\\s*:\\s*\"([^\"]+)\"");

@@ -518,7 +518,15 @@
       const src = (DESKTOP_MODE && SESSION_TOKEN && !it.url)
         ? `/api/thumb?t=${encodeURIComponent(SESSION_TOKEN)}&i=${i}`
         : it.url;
-      btn.innerHTML = `<img loading="lazy" src="${src}" alt="" /><span class="film-ext">${it.ext}</span>`;
+      const imgEl = document.createElement('img');
+      imgEl.loading = 'lazy';
+      imgEl.src = src;
+      imgEl.alt = '';
+      const extEl = document.createElement('span');
+      extEl.className = 'film-ext';
+      extEl.textContent = String(it.ext || '').slice(0, 8);
+      btn.appendChild(imgEl);
+      btn.appendChild(extEl);
       btn.addEventListener('click', () => showItemAt(i));
       el.filmstripTrack.appendChild(btn);
     }
