@@ -14,7 +14,7 @@
   <link rel="shortcut icon" href="./favicon.ico?v=131" />
   <link rel="apple-touch-icon" href="./icon.svg?v=131" />
   <link rel="manifest" href="./manifest.json?v=131" />
-  <link rel="stylesheet" href="./style.css?v=131" />
+  <link rel="stylesheet" href="./style.css?v=135" />
   <link rel="stylesheet" href="./suite-controls.css?v=1" />
 </head>
 <body>
@@ -46,6 +46,14 @@
           <button id="btnZoomIn" class="icon-btn sm" title="Μεγέθυνση (+)">+</button>
           <button id="btnZoom100" class="text-btn sm" title="100% Πραγματικά Pixels (1)">1:1</button>
           <button id="btnZoomFit" class="text-btn sm" title="Προσαρμογή στην οθόνη (0)">Fit</button>
+        </div>
+        <div class="pill-group" id="quickRotateGroup" aria-label="Περιστροφή εικόνας">
+          <button id="btnTopRotLeft" class="icon-btn sm" title="Περιστροφή 90° Αριστερά (L / Shift+R)" aria-label="Περιστροφή 90° Αριστερά">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+          <button id="btnTopRotRight" class="icon-btn sm" title="Περιστροφή 90° Δεξιά (R / Ctrl+R)" aria-label="Περιστροφή 90° Δεξιά">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          </button>
         </div>
       </div>
 
@@ -357,7 +365,7 @@
   <!-- TOAST -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=130"></script>
+  <script src="./app.js?v=135"></script>
   <script src="./suite-controls.js?v=1"></script>
 </body>
 </html>

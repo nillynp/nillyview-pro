@@ -85,6 +85,8 @@
     btnZoomIn: $('btnZoomIn'),
     btnZoom100: $('btnZoom100'),
     btnZoomFit: $('btnZoomFit'),
+    btnTopRotLeft: $('btnTopRotLeft'),
+    btnTopRotRight: $('btnTopRotRight'),
 
     btnOpenImg: $('btnOpenImg'),
     btnToggleEdit: $('btnToggleEdit'),
@@ -685,8 +687,14 @@
     state.baseCanvas.width = tmp.width;
     state.baseCanvas.height = tmp.height;
     state.baseCanvas.getContext('2d').drawImage(tmp, 0, 0);
+    state.panX = 0;
+    state.panY = 0;
     renderStage(true);
     updateQuickSpecAndStatus();
+    if (kind === 'rotR') showToast('Περιστροφή 90° Δεξιά (Ctrl+S για αποθήκευση)', 2200);
+    else if (kind === 'rotL') showToast('Περιστροφή 90° Αριστερά (Ctrl+S για αποθήκευση)', 2200);
+    else if (kind === 'flipH') showToast('Καθρέφτης Οριζόντια', 1800);
+    else if (kind === 'flipV') showToast('Καθρέφτης Κάθετα', 1800);
   }
 
   function applyMosaicBlur(rect) {
@@ -1191,6 +1199,8 @@
     el.btnZoomIn.addEventListener('click', () => setZoom(state.zoom * 1.22, false));
     el.btnZoom100.addEventListener('click', () => { state.panX = 0; state.panY = 0; setZoom(1.0, false); });
     el.btnZoomFit.addEventListener('click', () => setZoom(1.0, true));
+    if (el.btnTopRotLeft) el.btnTopRotLeft.addEventListener('click', () => transformImage('rotL'));
+    if (el.btnTopRotRight) el.btnTopRotRight.addEventListener('click', () => transformImage('rotR'));
     el.btnBackdrop.addEventListener('click', () => {
       applyBackdrop(state.backdropIdx + 1);
       const names = ['Dark Studio', 'Διαφάνεια (Checkerboard)', 'Ανοιχτό Χαρτί', 'Μαύρο Darkroom'];
@@ -1540,7 +1550,12 @@
       const tag = (e.target && e.target.tagName) || '';
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); openExportModal(); return; }
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'r' || e.code === 'KeyR') && !typing && state.baseCanvas.width) {
+        e.preventDefault();
+        transformImage(e.shiftKey ? 'rotL' : 'rotR');
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 's' || e.code === 'KeyS')) { e.preventDefault(); openExportModal(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); triggerOpen(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !typing) { e.preventDefault(); copyImageToClipboard(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e' && DESKTOP_MODE) { e.preventDefault(); el.btnRevealExplorer.click(); return; }
@@ -1568,8 +1583,8 @@
       else if (k === 'i') el.btnToggleInfo.click();
       else if (k === 'f') el.btnToggleFilmstrip.click();
       else if (k === 'b') el.btnBackdrop.click();
-      else if (k === 'r' && !state.editOpen) transformImage('rotR');
-      else if (k === 'l') transformImage('rotL');
+      else if ((k === 'r' || e.code === 'KeyR') && !state.editOpen) transformImage(e.shiftKey ? 'rotL' : 'rotR');
+      else if (k === 'l' || e.code === 'KeyL') transformImage('rotL');
       else if (e.key === 'F5') { e.preventDefault(); el.btnSlideshow.click(); }
       else if (e.key === 'Delete' && DESKTOP_MODE) el.btnDeleteRecycle.click();
       else if (state.editOpen) {
