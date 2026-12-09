@@ -23,6 +23,7 @@ using System.Threading;
 using System.Windows.Forms;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Microsoft.Win32;
 
 [assembly: AssemblyTitle("NillyView Pro")]
 [assembly: AssemblyDescription("Ultra-lightweight Image, RAW, SVG & PSD Studio — created by Nilly graphics (Sotiris Christos)")]
@@ -117,6 +118,7 @@ namespace NillyViewPro
         [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr CreateIconFromResourceEx(byte[] presbits, uint dwResSize, bool fIcon, uint dwVer, int cxDesired, int cyDesired, uint Flags);
         [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
         [DllImport("kernel32.dll")] private static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr minSize, IntPtr maxSize);
+        [DllImport("shell32.dll")] private static extern void SHChangeNotify(int wEventId, int uFlags, IntPtr dwItem1, IntPtr dwItem2);
 
         private static void TrimMemory()
         {
@@ -157,10 +159,12 @@ namespace NillyViewPro
             {
                 try
                 {
+                    byte[] icoBytes = null;
                     string icoPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "NillyViewPro.ico");
-                    if (!File.Exists(icoPath)) icoPath = Path.Combine(_webRoot, "favicon.ico");
-                    if (!File.Exists(icoPath)) return;
-                    byte[] icoBytes = File.ReadAllBytes(icoPath);
+                    if (!File.Exists(icoPath) && !string.IsNullOrEmpty(_webRoot)) icoPath = Path.Combine(_webRoot, "favicon.ico");
+                    if (File.Exists(icoPath)) icoBytes = File.ReadAllBytes(icoPath);
+                    else icoBytes = ReadEmbeddedResource("NillyViewPro.ico");
+                    if (icoBytes == null || icoBytes.Length < 22) return;
                     IntPtr hBig = CreateHIconFromIcoBytes(icoBytes, 48);
                     IntPtr hSmall = CreateHIconFromIcoBytes(icoBytes, 16);
                     if (hBig == IntPtr.Zero && hSmall == IntPtr.Zero) return;
@@ -217,11 +221,19 @@ namespace NillyViewPro
                 if (Directory.Exists(parentWeb)) _webRoot = parentWeb;
             }
 
-            if (!File.Exists(Path.Combine(_webRoot, "index.html")))
+            bool hasDiskWeb = Directory.Exists(_webRoot) && File.Exists(Path.Combine(_webRoot, "index.html"));
+            bool hasEmbeddedWeb = ReadEmbeddedResource("web/index.html") != null;
+            if (!hasDiskWeb && !hasEmbeddedWeb)
             {
                 if (!testServerMode)
                     MessageBox.Show("Δεν βρέθηκε ο φάκελος web\\index.html δίπλα στο NillyViewPro.exe.", "NillyView Pro", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 2;
+            }
+            if (!testServerMode)
+            {
+                Thread setupThread = new Thread(EnsureStandaloneSetup);
+                setupThread.IsBackground = true;
+                setupThread.Start();
             }
 
             if (!string.IsNullOrEmpty(inputPath))
@@ -1646,19 +1658,215 @@ namespace NillyViewPro
             else File.Move(tmp, targetPath);
         }
 
+        private static byte[] ReadEmbeddedResource(string resourceName)
+        {
+            try
+            {
+                Assembly asm = Assembly.GetExecutingAssembly();
+                Stream s = asm.GetManifestResourceStream(resourceName);
+                if (s == null)
+                {
+                    string[] names = asm.GetManifestResourceNames();
+                    for (int i = 0; i < names.Length; i++)
+                    {
+                        if (string.Equals(names[i], resourceName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            s = asm.GetManifestResourceStream(names[i]);
+                            break;
+                        }
+                    }
+                }
+                if (s == null) return null;
+                using (s)
+                using (MemoryStream ms = new MemoryStream())
+                {
+                    s.CopyTo(ms);
+                    return ms.ToArray();
+                }
+            }
+            catch { return null; }
+        }
+
+        private static void EnsureStandaloneSetup()
+        {
+            try
+            {
+                string curExe = Application.ExecutablePath;
+                if (string.IsNullOrEmpty(curExe) || !File.Exists(curExe)) return;
+
+                string suiteRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NillySuite");
+                string appDir = Path.Combine(suiteRoot, "NillyViewPro");
+                string targetExe = curExe;
+
+                string lower = curExe.ToLowerInvariant();
+                bool transientLocation = lower.Contains("\\downloads\\") || lower.Contains("\\temp\\") || lower.Contains("\\appdata\\local\\temp\\");
+                if (transientLocation)
+                {
+                    Directory.CreateDirectory(appDir);
+                    string stableExe = Path.Combine(appDir, "NillyViewPro.exe");
+                    if (!string.Equals(curExe, stableExe, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { File.Copy(curExe, stableExe, true); } catch { }
+                    }
+                    if (File.Exists(stableExe)) targetExe = stableExe;
+                }
+
+                string marker = Path.Combine(appDir, ".nillyview_standalone_v1");
+                string prevExe = File.Exists(marker) ? File.ReadAllText(marker, Encoding.UTF8).Trim() : "";
+                string expectedCmd = "\"" + targetExe + "\" \"%1\"";
+
+                bool regMatches = false;
+                try
+                {
+                    using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(@"Software\Classes\NillyViewPro.Image\shell\open\command"))
+                    {
+                        if (rk != null)
+                        {
+                            string curCmd = rk.GetValue(null) as string;
+                            regMatches = string.Equals(curCmd, expectedCmd, StringComparison.OrdinalIgnoreCase);
+                        }
+                    }
+                }
+                catch { }
+
+                if (regMatches && string.Equals(prevExe, targetExe, StringComparison.OrdinalIgnoreCase))
+                    return;
+
+                Directory.CreateDirectory(appDir);
+
+                string iconRef = targetExe + ",0";
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\NillyViewPro.Image"))
+                {
+                    if (k != null) { k.SetValue(null, "NillyView Pro Image"); k.SetValue("FriendlyTypeName", "NillyView Pro Image"); }
+                }
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\NillyViewPro.Image\DefaultIcon"))
+                {
+                    if (k != null) k.SetValue(null, iconRef);
+                }
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\NillyViewPro.Image\shell\open"))
+                {
+                    if (k != null) k.SetValue("FriendlyAppName", "NillyView Pro");
+                }
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\NillyViewPro.Image\shell\open\command"))
+                {
+                    if (k != null) k.SetValue(null, expectedCmd);
+                }
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\NillyViewPro.exe"))
+                {
+                    if (k != null) k.SetValue("FriendlyAppName", "NillyView Pro");
+                }
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\NillyViewPro.exe\DefaultIcon"))
+                {
+                    if (k != null) k.SetValue(null, iconRef);
+                }
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\NillyViewPro.exe\shell\open\command"))
+                {
+                    if (k != null) k.SetValue(null, expectedCmd);
+                }
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\NillyGraphics\NillyViewPro\Capabilities"))
+                {
+                    if (k != null)
+                    {
+                        k.SetValue("ApplicationName", "NillyView Pro");
+                        k.SetValue("ApplicationDescription", "Ultra-light Image, Camera RAW (38+), SVG & PSD Studio — created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/");
+                    }
+                }
+                using (RegistryKey supKey = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\NillyViewPro.exe\SupportedTypes"))
+                using (RegistryKey capKey = Registry.CurrentUser.CreateSubKey(@"Software\NillyGraphics\NillyViewPro\Capabilities\FileAssociations"))
+                {
+                    byte[] emptyBin = new byte[0];
+                    foreach (string ext in SupportedExts)
+                    {
+                        try
+                        {
+                            using (RegistryKey owp = Registry.CurrentUser.CreateSubKey(@"Software\Classes\" + ext + @"\OpenWithProgids"))
+                            {
+                                if (owp != null) owp.SetValue("NillyViewPro.Image", emptyBin, RegistryValueKind.Binary);
+                            }
+                            if (supKey != null) supKey.SetValue(ext, "");
+                            if (capKey != null) capKey.SetValue(ext, "NillyViewPro.Image");
+                        }
+                        catch { }
+                    }
+                }
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\RegisteredApplications"))
+                {
+                    if (k != null) k.SetValue("NillyViewPro", @"Software\NillyGraphics\NillyViewPro\Capabilities");
+                }
+                try { SHChangeNotify(0x08000000, 0x2000, IntPtr.Zero, IntPtr.Zero); } catch { }
+
+                Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType != null)
+                {
+                    object shell = Activator.CreateInstance(shellType);
+                    try
+                    {
+                        string startDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Nilly graphics");
+                        Directory.CreateDirectory(startDir);
+                        string[] targets = new string[]
+                        {
+                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "NillyView Pro.lnk"),
+                            Path.Combine(startDir, "NillyView Pro.lnk")
+                        };
+                        for (int i = 0; i < targets.Length; i++)
+                        {
+                            object sc = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { targets[i] });
+                            Type scType = sc.GetType();
+                            scType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { targetExe });
+                            scType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, sc, new object[] { Path.GetDirectoryName(targetExe) });
+                            scType.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { "NillyView Pro — Image, RAW & PDF Studio | created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/" });
+                            scType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, sc, new object[] { iconRef });
+                            scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
+                            Marshal.FinalReleaseComObject(sc);
+                        }
+                    }
+                    finally { Marshal.FinalReleaseComObject(shell); }
+                }
+
+                try
+                {
+                    Version av = Assembly.GetExecutingAssembly().GetName().Version;
+                    string verTag = string.Format(CultureInfo.InvariantCulture, "v{0}.{1}.{2}", av.Major, av.Minor, av.Build >= 0 ? av.Build : 0);
+                    File.WriteAllText(Path.Combine(appDir, ".nilly_version"), verTag + "\n", Encoding.UTF8);
+                }
+                catch { }
+                try { File.WriteAllText(marker, targetExe, Encoding.UTF8); } catch { }
+            }
+            catch { }
+        }
+
         private static void HandleStaticFile(NetworkStream stream, HttpRequest req)
         {
             string rel = req.Path;
             if (string.IsNullOrEmpty(rel) || rel == "/") rel = "/index.html";
-            rel = Uri.UnescapeDataString(rel).TrimStart('/').Replace('/', '\\');
-            string full = Path.GetFullPath(Path.Combine(_webRoot, rel));
-            string rootSep = _webRoot.EndsWith("\\") ? _webRoot : _webRoot + "\\";
-            if (!full.StartsWith(rootSep, StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
+            string relClean = Uri.UnescapeDataString(rel).TrimStart('/');
+            if (relClean.Contains(".."))
             {
-                SendResponse(stream, 404, "Not Found", "text/plain", Encoding.ASCII.GetBytes("404"), null);
+                SendResponse(stream, 403, "Forbidden", "text/plain", Encoding.ASCII.GetBytes("403"), null);
                 return;
             }
-            SendResponse(stream, 200, "OK", GetMimeType(Path.GetExtension(full)), File.ReadAllBytes(full), null);
+
+            if (!string.IsNullOrEmpty(_webRoot) && Directory.Exists(_webRoot))
+            {
+                string relWin = relClean.Replace('/', '\\');
+                string full = Path.GetFullPath(Path.Combine(_webRoot, relWin));
+                string rootSep = _webRoot.EndsWith("\\") ? _webRoot : _webRoot + "\\";
+                if (full.StartsWith(rootSep, StringComparison.OrdinalIgnoreCase) && File.Exists(full))
+                {
+                    SendResponse(stream, 200, "OK", GetMimeType(Path.GetExtension(full)), File.ReadAllBytes(full), null);
+                    return;
+                }
+            }
+
+            string resName = "web/" + relClean.Replace('\\', '/');
+            byte[] embedded = ReadEmbeddedResource(resName);
+            if (embedded != null)
+            {
+                SendResponse(stream, 200, "OK", GetMimeType(Path.GetExtension(relClean)), embedded, null);
+                return;
+            }
+
+            SendResponse(stream, 404, "Not Found", "text/plain", Encoding.ASCII.GetBytes("404"), null);
         }
 
         private static string GetMimeType(string ext)

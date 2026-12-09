@@ -363,7 +363,7 @@
     try {
       let srcUrl = item.url;
       state.decodeTier = 'Web';
-      if (DESKTOP_MODE && SESSION_TOKEN) {
+      if (DESKTOP_MODE && SESSION_TOKEN && !item.url) {
         const fetched = await fetchDesktopImageUrl(idx);
         srcUrl = fetched.blobUrl;
         state.decodeTier = fetched.tier;
@@ -393,7 +393,7 @@
       updateFilmstripActive();
 
       // Load EXIF metadata + histogram asynchronously (non-blocking!)
-      if (DESKTOP_MODE && SESSION_TOKEN) {
+      if (DESKTOP_MODE && SESSION_TOKEN && !item.url) {
         fetch(`/api/meta?t=${encodeURIComponent(SESSION_TOKEN)}&i=${idx}`)
           .then((r) => (r.ok ? r.json() : null))
           .then((meta) => {
@@ -515,7 +515,7 @@
       btn.className = 'film-item' + (i === state.currentIdx ? ' active' : '');
       btn.dataset.idx = String(i);
       btn.title = it.name;
-      const src = DESKTOP_MODE && SESSION_TOKEN
+      const src = (DESKTOP_MODE && SESSION_TOKEN && !it.url)
         ? `/api/thumb?t=${encodeURIComponent(SESSION_TOKEN)}&i=${i}`
         : it.url;
       btn.innerHTML = `<img loading="lazy" src="${src}" alt="" /><span class="film-ext">${it.ext}</span>`;
@@ -1006,7 +1006,7 @@
   function syncDirectSaveButton() {
     const item = state.items[state.currentIdx];
     const canOverwrite = !!(
-      DESKTOP_MODE && SESSION_TOKEN && item
+      DESKTOP_MODE && SESSION_TOKEN && item && !item.url
       && /^(JPG|JPEG|PNG|WEBP)$/i.test(item.ext)
       && state.expFmt !== 'pdf'
       && state.expFmt !== 'ico'

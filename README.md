@@ -49,12 +49,12 @@
 
 ---
 
-## Εγκατάσταση σε ΟΠΟΙΟΔΗΠΟΤΕ Windows 10/11 PC (100% Portable · Χωρίς Admin)
+## Εγκατάσταση σε ΟΠΟΙΟΔΗΠΟΤΕ Windows 10/11 PC (1 Single-EXE · Χωρίς Admin)
 
-1. Κατέβασε το `NillyView-Pro-v1.3.6-Portable.zip` από τα [GitHub Releases](https://github.com/nillynp/nillyview-pro/releases) και αποσυμπίεσέ το όπου θες (π.χ. `C:\Tools\NillyViewPro`).
-2. Τρέξε με διπλό κλικ το **`Install_NillyViewPro.bat`** (δεν απαιτεί δικαιώματα Administrator!).
-   - Μεταγλωττίζει αυτόματα το native **`NillyViewPro.exe` (~45 KB)** με τον ενσωματωμένο .NET compiler των Windows (0 εξωτερικά downloads).
-   - Εγγράφει όλα τα **62+ formats** στα Windows (`Άνοιγμα με...` & `Προεπιλεγμένες Εφαρμογές`) και φτιάχνει συντομεύσεις σε Desktop & Start Menu.
+1. Κατέβασε το **`NillyView-Pro-v1.3.6-Windows.zip`** από τα [GitHub Releases](https://github.com/nillynp/nillyview-pro/releases) — περιέχει **μόνο 1 αρχείο: `NillyViewPro.exe`** (με ενσωματωμένο όλο το UI & εικονίδιο, 0 εξωτερικά DLLs!).
+2. Άνοιξε με διπλό κλικ το **`NillyViewPro.exe`** (δεν απαιτεί δικαιώματα Administrator!).
+   - Εγγράφει αυτόματα όλα τα **65 formats** στα Windows (`Άνοιγμα με...` & `Προεπιλεγμένες Εφαρμογές`) και δημιουργεί συντομεύσεις σε Επιφάνεια Εργασίας & Start Menu (αν τρέξει από `Downloads`/`Temp`, αντιγράφεται καθαρά στο `%LOCALAPPDATA%\NillySuite\NillyViewPro\`).
+   - *(Για όσους θέλουν τον ανοιχτό κώδικα & build scripts, υπάρχει επίσης το `NillyView-Pro-v1.3.6-Portable.zip`.)*
 3. Στις **Ρυθμίσεις Windows → Προεπιλεγμένες εφαρμογές → NillyView Pro**, διάλεξε όποια formats θες να ανοίγουν αυτόματα με διπλό κλικ!
 
 ### Απεγκατάσταση

@@ -39,7 +39,16 @@ if ($needBuild) {
         '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
         "/r:$wpf\PresentationCore.dll", "/r:$wpf\WindowsBase.dll", "/r:$fxDir\System.Xaml.dll"
     )
-    if (Test-Path $icoPath) { $cscArgs += "/win32icon:$icoPath" }
+    if (Test-Path $icoPath) {
+        $cscArgs += "/win32icon:$icoPath"
+        $cscArgs += "/resource:$icoPath,NillyViewPro.ico"
+    }
+    $webDir = Join-Path $root 'web'
+    if (Test-Path $webDir) {
+        Get-ChildItem -Path $webDir -File | ForEach-Object {
+            $cscArgs += "/resource:$($_.FullName),web/$($_.Name)"
+        }
+    }
     $cscArgs += $srcPath
     & $csc @cscArgs
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exePath)) {
