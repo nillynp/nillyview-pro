@@ -14,7 +14,7 @@
   <link rel="shortcut icon" href="./favicon.ico?v=131" />
   <link rel="apple-touch-icon" href="./icon.svg?v=131" />
   <link rel="manifest" href="./manifest.json?v=131" />
-  <link rel="stylesheet" href="./style.css?v=135" />
+  <link rel="stylesheet" href="./style.css?v=136" />
   <link rel="stylesheet" href="./suite-controls.css?v=1" />
 </head>
 <body>
@@ -84,6 +84,7 @@
             <button class="menu-item" id="btnSlideshow"><span>Παρουσίαση (Slideshow)</span><em>F5</em></button>
             <button class="menu-item" id="btnFullscreen"><span>Πλήρης Οθόνη</span><em>F11</em></button>
             <button class="menu-item" id="btnPrintImg"><span>Εκτύπωση</span><em>Ctrl+P</em></button>
+            <button class="menu-item" id="btnQuickExportPdf"><span>Εξαγωγή σε PDF…</span><em>PDF</em></button>
             <div class="menu-sep"></div>
             <button class="menu-item" id="btnRevealExplorer" hidden><span>Φάκελος (NillyFiles / Explorer)</span><em>Ctrl+E</em></button>
             <button class="menu-item" id="btnOpenBatch" hidden><span>Μαζική Επεξεργασία (NillyBatch Pro)</span><em>Batch</em></button>
@@ -91,7 +92,7 @@
             <button class="menu-item danger" id="btnDeleteRecycle" hidden><span>Μετακίνηση στον Κάδο</span><em>Del</em></button>
           </div>
         </div>
-        <button id="btnSaveOpen" class="primary-btn" title="Αποθήκευση / Μετατροπή WebP·JPG·PNG + Resize (Ctrl+S)" hidden>Εξαγωγή</button>
+        <button id="btnSaveOpen" class="primary-btn" title="Αποθήκευση / Μετατροπή WebP·JPG·PNG·ICO·PDF + Resize (Ctrl+S)" hidden>Εξαγωγή</button>
         <button id="btnThemeToggle" class="icon-btn" title="Εναλλαγή Dark / Light" aria-label="Θέμα">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.05" y2="7.05"/><line x1="16.95" y1="16.95" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.05" y2="16.95"/><line x1="16.95" y1="7.05" x2="19.07" y2="4.93"/></svg>
         </button>
@@ -282,7 +283,7 @@
       <div class="modal-head">
         <div>
           <h2>Εξαγωγή, Μετατροπή &amp; Resize</h2>
-          <p id="lblExportMeta" class="modal-sub">Επίλεξε μορφή (WebP / JPG / PNG / ICO) &amp; μέγεθος</p>
+          <p id="lblExportMeta" class="modal-sub">Επίλεξε μορφή (WebP / JPG / PNG / ICO / PDF) &amp; μέγεθος</p>
         </div>
         <button class="icon-btn sm" data-close="modalExport">✕</button>
       </div>
@@ -291,11 +292,21 @@
         <input id="inpExportName" type="text" class="text-input" value="image" />
 
         <label class="field-label">Μορφή αρχείου</label>
-        <div class="seg-row four" id="expFmtRow">
+        <div class="seg-row five" id="expFmtRow">
           <button class="seg-btn active" data-fmt="webp">WebP (SEO)</button>
           <button class="seg-btn" data-fmt="jpeg">JPG</button>
           <button class="seg-btn" data-fmt="png">PNG</button>
           <button class="seg-btn" data-fmt="ico">ICO</button>
+          <button class="seg-btn" data-fmt="pdf">PDF</button>
+        </div>
+
+        <div id="expPdfPageWrap" class="pdf-page-wrap" hidden>
+          <label class="field-label">Σελίδα PDF</label>
+          <div class="seg-row" id="expPdfPageRow">
+            <button class="seg-btn active" data-pdfpage="fit" title="Ακριβής αναλογία εικόνας, χωρίς λευκά περιθώρια">Ίδιο μέγεθος</button>
+            <button class="seg-btn" data-pdfpage="a4" title="Αυτόματο A4 Κάθετο/Οριζόντιο με 10 mm περιθώριο εκτύπωσης">A4 Εκτύπωση</button>
+            <button class="seg-btn" data-pdfpage="a4full" title="Αυτόματο A4 Κάθετο/Οριζόντιο χωρίς περιθώρια (0 mm)">A4 Πλήρες</button>
+          </div>
         </div>
 
         <label class="field-label">Μέγεθος (Resize ταυτόχρονα)</label>
@@ -365,7 +376,7 @@
   <!-- TOAST -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=135"></script>
+  <script src="./app.js?v=136"></script>
   <script src="./suite-controls.js?v=1"></script>
 </body>
 </html>

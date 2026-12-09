@@ -44,14 +44,14 @@
   - **Color Eyedropper (`K`):** 1 κλικ αντιγράφει **HEX**, **RGB** & **CMYK**.
   - **Σχεδίαση & Σημείωση:** Βέλος (`A`), Πλαίσιο (`R`), Στυλό (`P`), Ελληνικό Κείμενο (`T` + φόντο), **Privacy Mosaic Blur (`U`)**, Φωτεινότητα/Αντίθεση/Κορεσμός/B&W, **Undo / Redo (`Ctrl+Z`/`Ctrl+Y`)**, **Αντιγραφή Εικόνας (`Ctrl+C`)** για άμεσο `Ctrl+V` σε NillyDoc Pro / Affinity / Viber!
 - **Έξυπνη Εξαγωγή, Μετατροπή & Resize (`Ctrl+S`):**
-  - Μορφές: **WebP (SEO)**, **JPG**, **PNG**, **Windows ICO (256px)**
+  - Μορφές: **WebP (SEO)**, **JPG**, **PNG**, **Windows ICO (256px)**, **PDF (Ίδιο μέγεθος · A4 Εκτύπωση · A4 Πλήρες — 0 εξωτερικά DLLs)**
   - Επιλογή μεγέθους **Small (`1200 px`) / Medium (`1920 px`) / Large (`3000 px`) / Original (`100%`)** ή custom `W × H px` με **live εκτίμηση KB/MB**!
 
 ---
 
 ## Εγκατάσταση σε ΟΠΟΙΟΔΗΠΟΤΕ Windows 10/11 PC (100% Portable · Χωρίς Admin)
 
-1. Κατέβασε το `NillyView-Pro-v1.1-Portable.zip` από τα [GitHub Releases](https://github.com/nillynp/nillyview-pro/releases) και αποσυμπίεσέ το όπου θες (π.χ. `C:\Tools\NillyViewPro`).
+1. Κατέβασε το `NillyView-Pro-v1.3.6-Portable.zip` από τα [GitHub Releases](https://github.com/nillynp/nillyview-pro/releases) και αποσυμπίεσέ το όπου θες (π.χ. `C:\Tools\NillyViewPro`).
 2. Τρέξε με διπλό κλικ το **`Install_NillyViewPro.bat`** (δεν απαιτεί δικαιώματα Administrator!).
    - Μεταγλωττίζει αυτόματα το native **`NillyViewPro.exe` (~45 KB)** με τον ενσωματωμένο .NET compiler των Windows (0 εξωτερικά downloads).
    - Εγγράφει όλα τα **62+ formats** στα Windows (`Άνοιγμα με...` & `Προεπιλεγμένες Εφαρμογές`) και φτιάχνει συντομεύσεις σε Desktop & Start Menu.

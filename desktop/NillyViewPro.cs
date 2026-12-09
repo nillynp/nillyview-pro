@@ -29,8 +29,8 @@ using System.Windows.Media.Imaging;
 [assembly: AssemblyCompany("Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyProduct("NillyView Pro")]
 [assembly: AssemblyCopyright("Copyright (c) Nilly graphics (Sotiris Christos)")]
-[assembly: AssemblyVersion("1.3.5.0")]
-[assembly: AssemblyFileVersion("1.3.5.0")]
+[assembly: AssemblyVersion("1.3.6.0")]
+[assembly: AssemblyFileVersion("1.3.6.0")]
 
 namespace NillyViewPro
 {
@@ -911,9 +911,9 @@ namespace NillyViewPro
 
                             using (SaveFileDialog dlg = new SaveFileDialog())
                             {
-                                dlg.Title = "NillyView Pro — Αποθήκευση Εικόνας";
-                                dlg.Filter = "WebP Image (*.webp)|*.webp|JPEG Image (*.jpg)|*.jpg|PNG Image (*.png)|*.png|Windows Icon (*.ico)|*.ico|All files (*.*)|*.*";
-                                dlg.FilterIndex = ext == "webp" ? 1 : (ext == "jpg" || ext == "jpeg" ? 2 : (ext == "ico" ? 4 : 3));
+                                dlg.Title = ext == "pdf" ? "NillyView Pro — Αποθήκευση PDF" : "NillyView Pro — Αποθήκευση Εικόνας";
+                                dlg.Filter = "WebP Image (*.webp)|*.webp|JPEG Image (*.jpg)|*.jpg|PNG Image (*.png)|*.png|Windows Icon (*.ico)|*.ico|PDF Document (*.pdf)|*.pdf|All files (*.*)|*.*";
+                                dlg.FilterIndex = ext == "webp" ? 1 : (ext == "jpg" || ext == "jpeg" ? 2 : (ext == "ico" ? 4 : (ext == "pdf" ? 5 : 3)));
                                 dlg.DefaultExt = ext;
                                 dlg.AddExtension = true;
                                 dlg.OverwritePrompt = true;

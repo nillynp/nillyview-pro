@@ -61,6 +61,7 @@
     expFmt: 'webp',
     expSize: 'original',
     expQual: 88,
+    expPdfPage: 'fit',   // fit | a4 | a4full
 
     // Slideshow & Prefetch cache
     slideshowTimer: null,
@@ -101,6 +102,7 @@
     btnSlideshow: $('btnSlideshow'),
     btnFullscreen: $('btnFullscreen'),
     btnPrintImg: $('btnPrintImg'),
+    btnQuickExportPdf: $('btnQuickExportPdf'),
     btnRevealExplorer: $('btnRevealExplorer'),
     btnOpenBatch: $('btnOpenBatch'),
     btnOpenCalcColor: $('btnOpenCalcColor'),
@@ -169,6 +171,8 @@
     lblExportMeta: $('lblExportMeta'),
     inpExportName: $('inpExportName'),
     expFmtRow: $('expFmtRow'),
+    expPdfPageWrap: $('expPdfPageWrap'),
+    expPdfPageRow: $('expPdfPageRow'),
     expSizeGrid: $('expSizeGrid'),
     inpExpW: $('inpExpW'),
     inpExpH: $('inpExpH'),
@@ -436,6 +440,7 @@
     el.imgQuickSpec.hidden = false;
     const tierTxt = state.decodeTier ? ` · ${state.decodeTier}` : '';
     setStatus(`${item.name} · ${w}×${h} px (${mp} MP · ${formatAspect(w, h)})${sz ? ' · ' + sz : ''}${tierTxt}`);
+    if (!el.infoRail.hidden) renderInfoPanel();
   }
 
   // ==========================================================================
@@ -868,7 +873,7 @@
   }
 
   // ==========================================================================
-  // SMART EXPORT, CONVERT (WebP / JPG / PNG / ICO) & RESIZE
+  // SMART EXPORT, CONVERT (WebP / JPG / PNG / ICO / PDF) & RESIZE
   // ==========================================================================
   function getPresetDims(preset) {
     const w = state.baseCanvas.width, h = state.baseCanvas.height;
@@ -880,14 +885,170 @@
     return { w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h * s)) };
   }
 
-  function openExportModal() {
+  function computePdfPageLayout(imgW, imgH, pageMode) {
+    const w = Math.max(1, imgW);
+    const h = Math.max(1, imgH);
+    const A4_SHORT = 595.28; // 210 mm in PDF points (72 pt/in)
+    const A4_LONG = 841.89;  // 297 mm in PDF points
+    if (pageMode === 'a4' || pageMode === 'a4full') {
+      const landscape = w >= h;
+      const pageW = landscape ? A4_LONG : A4_SHORT;
+      const pageH = landscape ? A4_SHORT : A4_LONG;
+      const margin = pageMode === 'a4' ? 28.35 : 0; // 10 mm print margin or 0 mm edge-to-edge
+      const scale = Math.min((pageW - margin * 2) / w, (pageH - margin * 2) / h);
+      const drawW = w * scale;
+      const drawH = h * scale;
+      return {
+        pageW,
+        pageH,
+        drawW,
+        drawH,
+        offsetX: (pageW - drawW) / 2,
+        offsetY: (pageH - drawH) / 2,
+        mmW: (pageW * 25.4) / 72,
+        mmH: (pageH * 25.4) / 72,
+        label: pageMode === 'a4'
+          ? (landscape ? 'A4 Οριζόντιο' : 'A4 Κάθετο')
+          : (landscape ? 'A4 Πλήρες Οριζόντιο' : 'A4 Πλήρες Κάθετο')
+      };
+    }
+    const scale = Math.min(72 / 96, A4_LONG / Math.max(w, h));
+    const pageW = Math.max(36, w * scale);
+    const pageH = Math.max(36, h * scale);
+    return {
+      pageW,
+      pageH,
+      drawW: pageW,
+      drawH: pageH,
+      offsetX: 0,
+      offsetY: 0,
+      mmW: (pageW * 25.4) / 72,
+      mmH: (pageH * 25.4) / 72,
+      label: 'Ίδιο μέγεθος'
+    };
+  }
+
+  function encodePdfUtf16Hex(str) {
+    const s = String(str || '');
+    let hex = 'FEFF';
+    for (let i = 0; i < s.length; i++) {
+      hex += s.charCodeAt(i).toString(16).toUpperCase().padStart(4, '0');
+    }
+    return '<' + hex + '>';
+  }
+
+  // Pure-JS zero-dependency PDF 1.4 binary builder with embedded JPEG (/DCTDecode)
+  function buildPdfFromJpeg(jpegBytes, imgW, imgH, pageMode, title) {
+    const lay = computePdfPageLayout(imgW, imgH, pageMode);
+    const f = (n) => Number(n.toFixed(2));
+    const enc = (s) => {
+      const b = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 0xFF;
+      return b;
+    };
+
+    const chunks = [];
+    let offset = 0;
+    const push = (u8) => { chunks.push(u8); offset += u8.length; };
+    const pushStr = (s) => push(enc(s));
+
+    // %PDF-1.4 header + 4 binary comment bytes per PDF 1.4 spec §3.4.1
+    push(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34, 0x0A, 0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+
+    const xref = [0];
+    xref.push(offset);
+    pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+    xref.push(offset);
+    pushStr('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+
+    xref.push(offset);
+    pushStr(
+      `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(lay.pageW)} ${f(lay.pageH)}] ` +
+      `/Resources << /ProcSet [/PDF /ImageC] /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`
+    );
+
+    xref.push(offset);
+    pushStr(
+      `4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} ` +
+      `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
+    );
+    push(jpegBytes);
+    pushStr('\nendstream\nendobj\n');
+
+    const contentStream = `q\n${f(lay.drawW)} 0 0 ${f(lay.drawH)} ${f(lay.offsetX)} ${f(lay.offsetY)} cm\n/Im0 Do\nQ\n`;
+    xref.push(offset);
+    pushStr(`5 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\nendobj\n`);
+
+    xref.push(offset);
+    pushStr(
+      `6 0 obj\n<< /Producer (NillyView Pro - nillygraphics.com) /Creator (NillyView Pro) ` +
+      `/Title ${encodePdfUtf16Hex(title || 'image')} >>\nendobj\n`
+    );
+
+    const xrefOffset = offset;
+    let xrefStr = `xref\n0 ${xref.length}\n0000000000 65535 f \n`;
+    for (let i = 1; i < xref.length; i++) {
+      xrefStr += String(xref[i]).padStart(10, '0') + ' 00000 n \n';
+    }
+    xrefStr += `trailer\n<< /Size ${xref.length} /Root 1 0 R /Info 6 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+    pushStr(xrefStr);
+
+    const out = new Uint8Array(offset);
+    let pos = 0;
+    for (let i = 0; i < chunks.length; i++) {
+      out.set(chunks[i], pos);
+      pos += chunks[i].length;
+    }
+    return out;
+  }
+
+  function syncDirectSaveButton() {
+    const item = state.items[state.currentIdx];
+    const canOverwrite = !!(
+      DESKTOP_MODE && SESSION_TOKEN && item
+      && /^(JPG|JPEG|PNG|WEBP)$/i.test(item.ext)
+      && state.expFmt !== 'pdf'
+      && state.expFmt !== 'ico'
+    );
+    el.btnSaveDirectDesktop.hidden = !canOverwrite;
+    if (canOverwrite) {
+      el.btnSaveDirectDesktop.title = `Αποθήκευση απευθείας πάνω στο αρχικό αρχείο (${item.name})`;
+    }
+  }
+
+  function updateExportMetaLabel() {
+    const w = parseInt(el.inpExpW.value, 10) || state.baseCanvas.width;
+    const h = parseInt(el.inpExpH.value, 10) || state.baseCanvas.height;
+    let txt = `Τρέχουσα ανάλυση: ${state.baseCanvas.width} × ${state.baseCanvas.height} px`;
+    if (state.expFmt === 'pdf') {
+      const lay = computePdfPageLayout(w, h, state.expPdfPage);
+      txt += ` · PDF: ${Math.round(lay.mmW)} × ${Math.round(lay.mmH)} mm (${lay.label})`;
+    }
+    el.lblExportMeta.textContent = txt;
+  }
+
+  function setExportFormat(fmt) {
+    state.expFmt = fmt;
+    el.expFmtRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x.dataset.fmt === fmt));
+    if (el.expPdfPageWrap) el.expPdfPageWrap.hidden = fmt !== 'pdf';
+    syncDirectSaveButton();
+    updateExportEstimates();
+  }
+
+  function openExportModal(preferredFmt) {
     if (!state.baseCanvas.width) return;
+    if (!el.modalExport.hidden && !preferredFmt) return;
     const item = state.items[state.currentIdx];
     const baseName = (item ? item.name : 'image').replace(/\.[^.]+$/, '');
     el.inpExportName.value = baseName;
-    el.lblExportMeta.textContent = `Τρέχουσα ανάλυση: ${state.baseCanvas.width} × ${state.baseCanvas.height} px`;
-    el.btnSaveDirectDesktop.hidden = !(DESKTOP_MODE && SESSION_TOKEN && item && /^(JPG|JPEG|PNG|WEBP)$/i.test(item.ext));
-    updateExportEstimates();
+    if (preferredFmt) {
+      setExportFormat(preferredFmt);
+    } else {
+      if (el.expPdfPageWrap) el.expPdfPageWrap.hidden = state.expFmt !== 'pdf';
+      syncDirectSaveButton();
+      updateExportEstimates();
+    }
     el.modalExport.hidden = false;
   }
 
@@ -898,15 +1059,19 @@
     el.expQualWrap.style.visibility = (state.expFmt === 'png' || state.expFmt === 'ico') ? 'hidden' : 'visible';
 
     const bpp = state.expFmt === 'png' ? 0.95 : (state.expFmt === 'webp' ? 0.14 : 0.22);
+    const pdfOverhead = state.expFmt === 'pdf' ? 900 : 0;
     const qScale = state.expQual / 85;
     ['small', 'medium', 'large', 'original'].forEach((k) => {
       const d = getPresetDims(k);
       const tag = el.expSizeGrid.querySelector(`.est-tag[data-est="${k}"]`);
       if (tag) {
-        const estBytes = state.expFmt === 'ico' ? 36000 : Math.max(8000, Math.round(d.w * d.h * bpp * qScale));
+        const estBytes = state.expFmt === 'ico'
+          ? 36000
+          : Math.max(8000, Math.round(d.w * d.h * bpp * qScale) + pdfOverhead);
         tag.textContent = `${d.w}×${d.h} · ~${formatBytes(estBytes)}`;
       }
     });
+    updateExportMetaLabel();
   }
 
   // Build crisp 256px Windows .ICO (PNG-inside-ICO standard) natively in JS!
@@ -927,12 +1092,12 @@
     return out;
   }
 
-  async function renderExportBytes(fmt, targetW, targetH, quality) {
+  async function renderExportBytes(fmt, targetW, targetH, quality, title) {
     const cv = document.createElement('canvas');
     cv.width = clamp(targetW, 16, 16000);
     cv.height = clamp(targetH, 16, 16000);
     const ctx = cv.getContext('2d');
-    if (fmt === 'jpeg') {
+    if (fmt === 'jpeg' || fmt === 'pdf') {
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, cv.width, cv.height);
     }
@@ -947,6 +1112,11 @@
       const pngBytes = new Uint8Array(await blob.arrayBuffer());
       return wrapPngInIco(pngBytes, cv.width);
     }
+    if (fmt === 'pdf') {
+      const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', quality / 100));
+      const jpegBytes = new Uint8Array(await blob.arrayBuffer());
+      return buildPdfFromJpeg(jpegBytes, cv.width, cv.height, state.expPdfPage, title);
+    }
     const mime = fmt === 'webp' ? 'image/webp' : (fmt === 'jpeg' ? 'image/jpeg' : 'image/png');
     const blob = await new Promise((r) => cv.toBlob(r, mime, quality / 100));
     return new Uint8Array(await blob.arrayBuffer());
@@ -959,7 +1129,10 @@
     const ext = fmt === 'jpeg' ? 'jpg' : fmt;
     const w = parseInt(el.inpExpW.value, 10) || state.baseCanvas.width;
     const h = parseInt(el.inpExpH.value, 10) || state.baseCanvas.height;
-    const cleanBase = (el.inpExportName.value || 'image').trim().replace(/[<>:"/\\|?*]+/g, '_').replace(/\.[^.]+$/, '');
+    const cleanBase = (el.inpExportName.value || 'image')
+      .trim()
+      .replace(/[<>:"/\\|?*]+/g, '_')
+      .replace(/\.(webp|jpe?g|png|ico|pdf)$/i, '') || 'image';
     const fileName = `${cleanBase}.${ext}`;
 
     // Acquire foreground native Save dialog IMMEDIATELY on user click (never hangs behind Edge --app!)
@@ -969,7 +1142,8 @@
         webp: { description: 'WebP Image', accept: { 'image/webp': ['.webp'] } },
         jpg:  { description: 'JPEG Image', accept: { 'image/jpeg': ['.jpg', '.jpeg'] } },
         png:  { description: 'PNG Image',  accept: { 'image/png': ['.png'] } },
-        ico:  { description: 'Windows Icon', accept: { 'image/x-icon': ['.ico'] } }
+        ico:  { description: 'Windows Icon', accept: { 'image/x-icon': ['.ico'] } },
+        pdf:  { description: 'PDF Document', accept: { 'application/pdf': ['.pdf'] } }
       };
       try {
         pickedHandle = await window.showSaveFilePicker({
@@ -984,7 +1158,7 @@
 
     el.btnConfirmExport.disabled = true;
     try {
-      const bytes = await renderExportBytes(fmt, w, h, state.expQual);
+      const bytes = await renderExportBytes(fmt, w, h, state.expQual, cleanBase);
       if (pickedHandle) {
         const writable = await pickedHandle.createWritable();
         await writable.write(bytes);
@@ -1002,8 +1176,23 @@
         state.hasEdits = false;
         el.modalExport.hidden = true;
         showToast(`Αποθηκεύτηκε: ${fileName} (${w}×${h} · ${formatBytes(bytes.byteLength)})`, 3400);
+      } else if (!overwriteOriginal && DESKTOP_MODE && SESSION_TOKEN) {
+        const resp = await fetch(`/api/saveas?t=${encodeURIComponent(SESSION_TOKEN)}&name=${encodeURIComponent(fileName)}`, { method: 'POST', body: bytes });
+        if (resp.status === 204) return;
+        if (!resp.ok) throw new Error(await resp.text());
+        const savedName = decodeURIComponent(resp.headers.get('X-Saved-Name') || fileName);
+        state.hasEdits = false;
+        el.modalExport.hidden = true;
+        showToast(`Αποθηκεύτηκε: ${savedName} (${w}×${h} · ${formatBytes(bytes.byteLength)})`, 3400);
       } else {
-        const blob = new Blob([bytes]);
+        const blobMimeMap = {
+          webp: 'image/webp',
+          jpg: 'image/jpeg',
+          png: 'image/png',
+          ico: 'image/x-icon',
+          pdf: 'application/pdf'
+        };
+        const blob = new Blob([bytes], { type: blobMimeMap[ext] || 'application/octet-stream' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url; a.download = fileName;
@@ -1264,6 +1453,9 @@
     el.btnQuickRotR.addEventListener('click', () => { closeMore(); transformImage('rotR'); });
     el.btnQuickRotL.addEventListener('click', () => { closeMore(); transformImage('rotL'); });
     el.btnPrintImg.addEventListener('click', () => { closeMore(); window.print(); });
+    if (el.btnQuickExportPdf) {
+      el.btnQuickExportPdf.addEventListener('click', () => { closeMore(); openExportModal('pdf'); });
+    }
     el.btnFullscreen.addEventListener('click', () => {
       closeMore();
       if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
@@ -1373,6 +1565,7 @@
 
       if (state.tool === 'eyedropper') {
         const picked = samplePixelColor(pt);
+        state.color = picked.hex;
         navigator.clipboard.writeText(picked.hex).catch(() => {});
         showToast(`Αντιγράφηκε ${picked.hex} · ${picked.rgb} · ${picked.cmyk}`, 3200);
         return;
@@ -1507,14 +1700,19 @@
     });
 
     // Export Modal controls
-    el.btnSaveOpen.addEventListener('click', openExportModal);
+    el.btnSaveOpen.addEventListener('click', () => openExportModal());
     el.expFmtRow.querySelectorAll('.seg-btn').forEach((b) => {
-      b.addEventListener('click', () => {
-        state.expFmt = b.dataset.fmt;
-        el.expFmtRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
-        updateExportEstimates();
-      });
+      b.addEventListener('click', () => setExportFormat(b.dataset.fmt));
     });
+    if (el.expPdfPageRow) {
+      el.expPdfPageRow.querySelectorAll('.seg-btn').forEach((b) => {
+        b.addEventListener('click', () => {
+          state.expPdfPage = b.dataset.pdfpage || 'fit';
+          el.expPdfPageRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+          updateExportMetaLabel();
+        });
+      });
+    }
     el.expSizeGrid.querySelectorAll('.size-card').forEach((c) => {
       c.addEventListener('click', () => {
         state.expSize = c.dataset.size;
@@ -1526,13 +1724,20 @@
       const nw = parseInt(el.inpExpW.value, 10);
       if (nw > 0 && state.baseCanvas.width) {
         el.inpExpH.value = String(Math.max(1, Math.round(nw * (state.baseCanvas.height / state.baseCanvas.width))));
+        updateExportMetaLabel();
       }
     });
     el.inpExpH.addEventListener('input', () => {
       const nh = parseInt(el.inpExpH.value, 10);
       if (nh > 0 && state.baseCanvas.height) {
         el.inpExpW.value = String(Math.max(1, Math.round(nh * (state.baseCanvas.width / state.baseCanvas.height))));
+        updateExportMetaLabel();
       }
+    });
+    [el.inpExportName, el.inpExpW, el.inpExpH].forEach((inp) => {
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); performExport(false); }
+      });
     });
     el.rngExpQual.addEventListener('input', () => {
       state.expQual = parseInt(el.rngExpQual.value, 10) || 88;
