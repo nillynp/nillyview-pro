@@ -14,8 +14,8 @@
   <link rel="shortcut icon" href="./favicon.ico?v=131" />
   <link rel="apple-touch-icon" href="./icon.svg?v=131" />
   <link rel="manifest" href="./manifest.json?v=131" />
-  <link rel="stylesheet" href="./style.css?v=137" />
-  <link rel="stylesheet" href="./suite-controls.css?v=1" />
+  <link rel="stylesheet" href="./style.css?v=138" />
+  <link rel="stylesheet" href="./suite-controls.css?v=138" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -34,7 +34,7 @@
         <span id="imgQuickSpec" class="quick-spec" hidden></span>
       </div>
 
-      <div class="topbar-center" id="navControls" hidden>
+      <div class="topbar-center" id="navControls" role="toolbar" aria-label="Πλοήγηση, Zoom &amp; Περιστροφή" hidden>
         <div class="pill-group" id="folderNavGroup" hidden>
           <button id="btnPrevImg" class="icon-btn sm" title="Προηγούμενη εικόνα (←)">‹</button>
           <span id="lblImgPos" class="page-counter">1 / 1</span>
@@ -73,23 +73,23 @@
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
         </button>
         <div class="menu-anchor" id="moreMenuWrap" hidden>
-          <button id="btnMoreMenu" class="icon-btn" title="Περισσότερες ενέργειες" aria-label="Περισσότερα">
+          <button id="btnMoreMenu" class="icon-btn" title="Περισσότερες ενέργειες" aria-label="Περισσότερα" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
           </button>
-          <div id="moreMenu" class="popover-menu" hidden>
-            <button class="menu-item" id="btnCopyImg"><span>Αντιγραφή εικόνας</span><em>Ctrl+C</em></button>
-            <button class="menu-item" id="btnQuickRotR"><span>Περιστροφή 90° Δεξιά</span><em>R</em></button>
-            <button class="menu-item" id="btnQuickRotL"><span>Περιστροφή 90° Αριστερά</span><em>L</em></button>
-            <div class="menu-sep"></div>
-            <button class="menu-item" id="btnSlideshow"><span>Παρουσίαση (Slideshow)</span><em>F5</em></button>
-            <button class="menu-item" id="btnFullscreen"><span>Πλήρης Οθόνη</span><em>F11</em></button>
-            <button class="menu-item" id="btnPrintImg"><span>Εκτύπωση</span><em>Ctrl+P</em></button>
-            <button class="menu-item" id="btnQuickExportPdf"><span>Εξαγωγή σε PDF…</span><em>PDF</em></button>
-            <div class="menu-sep"></div>
-            <button class="menu-item" id="btnRevealExplorer" hidden><span>Φάκελος (NillyFiles / Explorer)</span><em>Ctrl+E</em></button>
-            <button class="menu-item" id="btnOpenBatch" hidden><span>Μαζική Επεξεργασία (NillyBatch Pro)</span><em>Batch</em></button>
-            <button class="menu-item" id="btnOpenCalcColor" hidden><span>Χρώμα / CMYK (NillyCalc Pro)</span><em>CMYK</em></button>
-            <button class="menu-item danger" id="btnDeleteRecycle" hidden><span>Μετακίνηση στον Κάδο</span><em>Del</em></button>
+          <div id="moreMenu" class="popover-menu" role="menu" aria-label="Περισσότερες ενέργειες" hidden>
+            <button class="menu-item" role="menuitem" id="btnCopyImg"><span>Αντιγραφή εικόνας</span><em>Ctrl+C</em></button>
+            <button class="menu-item" role="menuitem" id="btnQuickRotR"><span>Περιστροφή 90° Δεξιά</span><em>R</em></button>
+            <button class="menu-item" role="menuitem" id="btnQuickRotL"><span>Περιστροφή 90° Αριστερά</span><em>L</em></button>
+            <div class="menu-sep" role="separator"></div>
+            <button class="menu-item" role="menuitem" id="btnSlideshow"><span>Παρουσίαση (Slideshow)</span><em>F5</em></button>
+            <button class="menu-item" role="menuitem" id="btnFullscreen"><span>Πλήρης Οθόνη</span><em>F11</em></button>
+            <button class="menu-item" role="menuitem" id="btnPrintImg"><span>Εκτύπωση</span><em>Ctrl+P</em></button>
+            <button class="menu-item" role="menuitem" id="btnQuickExportPdf"><span>Εξαγωγή σε PDF…</span><em>PDF</em></button>
+            <div class="menu-sep" role="separator"></div>
+            <button class="menu-item" role="menuitem" id="btnRevealExplorer" hidden><span>Φάκελος (NillyFiles / Explorer)</span><em>Ctrl+E</em></button>
+            <button class="menu-item" role="menuitem" id="btnOpenBatch" hidden><span>Μαζική Επεξεργασία (NillyBatch Pro)</span><em>Batch</em></button>
+            <button class="menu-item" role="menuitem" id="btnOpenCalcColor" hidden><span>Χρώμα / CMYK (NillyCalc Pro)</span><em>CMYK</em></button>
+            <button class="menu-item danger" role="menuitem" id="btnDeleteRecycle" hidden><span>Μετακίνηση στον Κάδο</span><em>Del</em></button>
           </div>
         </div>
         <button id="btnSaveOpen" class="primary-btn" title="Αποθήκευση / Μετατροπή WebP·JPG·PNG·ICO·PDF + Resize (Ctrl+S)" hidden>Εξαγωγή</button>
@@ -100,7 +100,7 @@
     </header>
 
     <!-- QUICK EDIT / PAINT TOOL STRIP (Hidden during pure viewing — toggles with E!) -->
-    <nav id="editStrip" class="tool-strip" hidden aria-label="Εργαλεία επεξεργασίας">
+    <nav id="editStrip" class="tool-strip" role="toolbar" hidden aria-label="Εργαλεία επεξεργασίας">
       <div class="tool-group">
         <button class="tool-btn active" data-tool="pan" title="Μετακίνηση / Επιλογή (V)">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-7 1.5L9 21z"/></svg>
@@ -279,54 +279,54 @@
 
   <!-- MODAL 1: SMART EXPORT, CONVERT & RESIZE SHEET -->
   <div id="modalExport" class="modal-backdrop" hidden>
-    <div class="modal-sheet">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="modalExportTitle">
       <div class="modal-head">
         <div>
-          <h2>Εξαγωγή, Μετατροπή &amp; Resize</h2>
+          <h2 id="modalExportTitle">Εξαγωγή, Μετατροπή &amp; Resize</h2>
           <p id="lblExportMeta" class="modal-sub">Επίλεξε μορφή (WebP / JPG / PNG / ICO / PDF) &amp; μέγεθος</p>
         </div>
-        <button class="icon-btn sm" data-close="modalExport">✕</button>
+        <button class="icon-btn sm" data-close="modalExport" aria-label="Κλείσιμο">✕</button>
       </div>
       <div class="modal-body">
         <label class="field-label" for="inpExportName">Όνομα αρχείου</label>
         <input id="inpExportName" type="text" class="text-input" value="image" />
 
-        <label class="field-label">Μορφή αρχείου</label>
-        <div class="seg-row five" id="expFmtRow">
-          <button class="seg-btn active" data-fmt="webp">WebP (SEO)</button>
-          <button class="seg-btn" data-fmt="jpeg">JPG</button>
-          <button class="seg-btn" data-fmt="png">PNG</button>
-          <button class="seg-btn" data-fmt="ico">ICO</button>
-          <button class="seg-btn" data-fmt="pdf">PDF</button>
+        <label class="field-label" id="lblFmtGroup">Μορφή αρχείου</label>
+        <div class="seg-row five" id="expFmtRow" role="radiogroup" aria-labelledby="lblFmtGroup">
+          <button class="seg-btn active" role="radio" aria-checked="true" data-fmt="webp">WebP (SEO)</button>
+          <button class="seg-btn" role="radio" aria-checked="false" data-fmt="jpeg">JPG</button>
+          <button class="seg-btn" role="radio" aria-checked="false" data-fmt="png">PNG</button>
+          <button class="seg-btn" role="radio" aria-checked="false" data-fmt="ico">ICO</button>
+          <button class="seg-btn" role="radio" aria-checked="false" data-fmt="pdf">PDF</button>
         </div>
 
         <div id="expPdfPageWrap" class="pdf-page-wrap" hidden>
-          <label class="field-label">Σελίδα PDF</label>
-          <div class="seg-row" id="expPdfPageRow">
-            <button class="seg-btn active" data-pdfpage="fit" title="Ακριβής αναλογία εικόνας, χωρίς λευκά περιθώρια">Ίδιο μέγεθος</button>
-            <button class="seg-btn" data-pdfpage="a4" title="Αυτόματο A4 Κάθετο/Οριζόντιο με 10 mm περιθώριο εκτύπωσης">A4 Εκτύπωση</button>
-            <button class="seg-btn" data-pdfpage="a4full" title="Αυτόματο A4 Κάθετο/Οριζόντιο χωρίς περιθώρια (0 mm)">A4 Πλήρες</button>
+          <label class="field-label" id="lblPdfPageGroup">Σελίδα PDF</label>
+          <div class="seg-row" id="expPdfPageRow" role="radiogroup" aria-labelledby="lblPdfPageGroup">
+            <button class="seg-btn active" role="radio" aria-checked="true" data-pdfpage="fit" title="Ακριβής αναλογία εικόνας, χωρίς λευκά περιθώρια">Ίδιο μέγεθος</button>
+            <button class="seg-btn" role="radio" aria-checked="false" data-pdfpage="a4" title="Αυτόματο A4 Κάθετο/Οριζόντιο με 10 mm περιθώριο εκτύπωσης">A4 Εκτύπωση</button>
+            <button class="seg-btn" role="radio" aria-checked="false" data-pdfpage="a4full" title="Αυτόματο A4 Κάθετο/Οριζόντιο χωρίς περιθώρια (0 mm)">A4 Πλήρες</button>
           </div>
         </div>
 
-        <label class="field-label">Μέγεθος (Resize ταυτόχρονα)</label>
-        <div class="size-grid" id="expSizeGrid">
-          <button class="size-card" data-size="small">
+        <label class="field-label" id="lblSizeGroup">Μέγεθος (Resize ταυτόχρονα)</label>
+        <div class="size-grid" id="expSizeGrid" role="radiogroup" aria-labelledby="lblSizeGroup">
+          <button class="size-card" role="radio" aria-checked="false" data-size="small">
             <strong>Small</strong>
             <span>Web / Social · max 1200 px</span>
             <em class="est-tag" data-est="small">—</em>
           </button>
-          <button class="size-card" data-size="medium">
+          <button class="size-card" role="radio" aria-checked="false" data-size="medium">
             <strong>Medium</strong>
             <span>HD · max 1920 px</span>
             <em class="est-tag" data-est="medium">—</em>
           </button>
-          <button class="size-card" data-size="large">
+          <button class="size-card" role="radio" aria-checked="false" data-size="large">
             <strong>Large</strong>
             <span>Υψηλή ανάλυση · max 3000 px</span>
             <em class="est-tag" data-est="large">—</em>
           </button>
-          <button class="size-card active" data-size="original">
+          <button class="size-card active" role="radio" aria-checked="true" data-size="original">
             <strong>Original</strong>
             <span>Αρχική ανάλυση · 100%</span>
             <em class="est-tag" data-est="original">—</em>
@@ -354,10 +354,10 @@
 
   <!-- MODAL 2: ADD TEXT OVERLAY -->
   <div id="modalText" class="modal-backdrop" hidden>
-    <div class="modal-sheet compact">
+    <div class="modal-sheet compact" role="dialog" aria-modal="true" aria-labelledby="modalTextTitle">
       <div class="modal-head">
-        <h2>Προσθήκη Κειμένου</h2>
-        <button class="icon-btn sm" data-close="modalText">✕</button>
+        <h2 id="modalTextTitle">Προσθήκη Κειμένου</h2>
+        <button class="icon-btn sm" data-close="modalText" aria-label="Κλείσιμο">✕</button>
       </div>
       <div class="modal-body">
         <textarea id="txtOverlayInput" class="text-area" rows="2" placeholder="Γράψε εδώ (Ελληνικά &amp; Αγγλικά)..."></textarea>
@@ -376,7 +376,7 @@
   <!-- TOAST -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=137"></script>
+  <script src="./app.js?v=138"></script>
   <script src="./suite-controls.js?v=1"></script>
 </body>
 </html>

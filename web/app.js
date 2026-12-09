@@ -63,8 +63,9 @@
     expQual: 88,
     expPdfPage: 'fit',   // fit | a4 | a4full
 
-    // Slideshow & Prefetch cache
+    // Slideshow, Prefetch & Ariakit focus return
     slideshowTimer: null,
+    lastFocusedEl: null,
     prefetchMap: new Map() // idx -> { blobUrl, tier }
   };
 
@@ -758,7 +759,7 @@
         ctx.moveTo(r.x, r.y + (r.h * k) / 3); ctx.lineTo(r.x + r.w, r.y + (r.h * k) / 3);
         ctx.stroke();
       }
-      ctx.strokeStyle = '#3B82F6';
+      ctx.strokeStyle = '#FC961F';
       ctx.lineWidth = Math.max(2, 2.2 * invZoom);
       ctx.strokeRect(r.x, r.y, r.w, r.h);
       ctx.restore();
@@ -783,8 +784,8 @@
     if (s.type === 'rect') {
       ctx.strokeRect(s.x, s.y, s.w, s.h);
     } else if (s.type === 'blur') {
-      ctx.strokeStyle = '#3B82F6';
-      ctx.fillStyle = 'rgba(37, 99, 235, 0.16)';
+      ctx.strokeStyle = '#FC961F';
+      ctx.fillStyle = 'rgba(252, 150, 31, 0.16)';
       ctx.setLineDash([6 * scaleRef, 4 * scaleRef]);
       ctx.lineWidth = Math.max(2, 2 * scaleRef);
       ctx.fillRect(s.x, s.y, s.w, s.h);
@@ -1036,9 +1037,33 @@
     el.lblExportMeta.textContent = txt;
   }
 
+  function openDialog(backdropEl, initialFocusEl) {
+    if (!backdropEl) return;
+    if (backdropEl.hidden) state.lastFocusedEl = document.activeElement;
+    backdropEl.hidden = false;
+    setTimeout(() => {
+      const target = initialFocusEl || backdropEl.querySelector('input, textarea, button:not([disabled])');
+      if (target && typeof target.focus === 'function') target.focus();
+    }, 20);
+  }
+
+  function closeDialog(backdropEl) {
+    if (!backdropEl || backdropEl.hidden) return;
+    backdropEl.hidden = true;
+    const prev = state.lastFocusedEl;
+    state.lastFocusedEl = null;
+    if (prev && prev.isConnected && typeof prev.focus === 'function') {
+      try { prev.focus(); } catch (_) {}
+    }
+  }
+
   function setExportFormat(fmt) {
     state.expFmt = fmt;
-    el.expFmtRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x.dataset.fmt === fmt));
+    el.expFmtRow.querySelectorAll('.seg-btn').forEach((x) => {
+      const on = x.dataset.fmt === fmt;
+      x.classList.toggle('active', on);
+      x.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
     if (el.expPdfPageWrap) el.expPdfPageWrap.hidden = fmt !== 'pdf';
     syncDirectSaveButton();
     updateExportEstimates();
@@ -1057,7 +1082,7 @@
       syncDirectSaveButton();
       updateExportEstimates();
     }
-    el.modalExport.hidden = false;
+    openDialog(el.modalExport, el.inpExportName);
   }
 
   function updateExportEstimates() {
@@ -1172,7 +1197,7 @@
         await writable.write(bytes);
         await writable.close();
         state.hasEdits = false;
-        el.modalExport.hidden = true;
+        closeDialog(el.modalExport);
         showToast(`Αποθηκεύτηκε: ${pickedHandle.name || fileName} (${w}×${h} · ${formatBytes(bytes.byteLength)})`, 3400);
         return;
       }
@@ -1182,7 +1207,7 @@
         if (!resp.ok) throw new Error(await resp.text());
         state.prefetchMap.delete(state.currentIdx);
         state.hasEdits = false;
-        el.modalExport.hidden = true;
+        closeDialog(el.modalExport);
         showToast(`Αποθηκεύτηκε: ${fileName} (${w}×${h} · ${formatBytes(bytes.byteLength)})`, 3400);
       } else if (!overwriteOriginal && DESKTOP_MODE && SESSION_TOKEN) {
         const resp = await fetch(`/api/saveas?t=${encodeURIComponent(SESSION_TOKEN)}&name=${encodeURIComponent(fileName)}`, { method: 'POST', body: bytes });
@@ -1190,7 +1215,7 @@
         if (!resp.ok) throw new Error(await resp.text());
         const savedName = decodeURIComponent(resp.headers.get('X-Saved-Name') || fileName);
         state.hasEdits = false;
-        el.modalExport.hidden = true;
+        closeDialog(el.modalExport);
         showToast(`Αποθηκεύτηκε: ${savedName} (${w}×${h} · ${formatBytes(bytes.byteLength)})`, 3400);
       } else {
         const blobMimeMap = {
@@ -1207,7 +1232,7 @@
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 4000);
         state.hasEdits = false;
-        el.modalExport.hidden = true;
+        closeDialog(el.modalExport);
         showToast(`Κατέβηκε: ${fileName} (${formatBytes(bytes.byteLength)})`, 3200);
       }
     } catch (err) {
@@ -1419,13 +1444,15 @@
       rzTimer = setTimeout(() => renderStage(true), 100);
     });
 
-    // Toggles: Filmstrip, Edit Strip, Info Rail, More Menu
+    // Toggles: Filmstrip, Edit Strip, Info Rail, Ariakit More Menu
     el.btnToggleFilmstrip.addEventListener('click', () => {
       if (!state.items.length) return;
       el.filmstrip.hidden = !el.filmstrip.hidden;
-      el.btnToggleFilmstrip.classList.toggle('active', !el.filmstrip.hidden);
-      $('app').classList.toggle('filmstrip-open', !el.filmstrip.hidden);
-      if (!el.filmstrip.hidden) updateFilmstripActive();
+      const open = !el.filmstrip.hidden;
+      el.btnToggleFilmstrip.classList.toggle('active', open);
+      el.btnToggleFilmstrip.setAttribute('aria-pressed', open ? 'true' : 'false');
+      $('app').classList.toggle('filmstrip-open', open);
+      if (open) updateFilmstripActive();
       if (state.fitMode) setTimeout(() => renderStage(true), 40);
     });
 
@@ -1433,6 +1460,7 @@
       state.editOpen = !state.editOpen;
       el.editStrip.hidden = !state.editOpen;
       el.btnToggleEdit.classList.toggle('active', state.editOpen);
+      el.btnToggleEdit.setAttribute('aria-pressed', state.editOpen ? 'true' : 'false');
       if (!state.editOpen) {
         el.cropBar.hidden = true;
         el.adjustBar.hidden = true;
@@ -1443,19 +1471,57 @@
 
     el.btnToggleInfo.addEventListener('click', () => {
       el.infoRail.hidden = !el.infoRail.hidden;
-      el.btnToggleInfo.classList.toggle('active', !el.infoRail.hidden);
-      if (!el.infoRail.hidden) renderInfoPanel();
+      const open = !el.infoRail.hidden;
+      el.btnToggleInfo.classList.toggle('active', open);
+      el.btnToggleInfo.setAttribute('aria-pressed', open ? 'true' : 'false');
+      if (open) renderInfoPanel();
       if (state.fitMode) setTimeout(() => renderStage(true), 40);
     });
     el.btnCloseInfo.addEventListener('click', () => {
       el.infoRail.hidden = true;
       el.btnToggleInfo.classList.remove('active');
+      el.btnToggleInfo.setAttribute('aria-pressed', 'false');
       if (state.fitMode) setTimeout(() => renderStage(true), 40);
     });
 
-    const closeMore = () => { el.moreMenu.hidden = true; };
-    el.btnMoreMenu.addEventListener('click', (e) => { e.stopPropagation(); el.moreMenu.hidden = !el.moreMenu.hidden; });
-    document.addEventListener('click', (e) => { if (!el.moreMenu.hidden && !el.moreMenuWrap.contains(e.target)) closeMore(); });
+    const getMenuItems = () => Array.from(el.moreMenu.querySelectorAll('[role="menuitem"]:not([hidden])'));
+    const closeMore = (returnFocus = false) => {
+      const wasOpen = !el.moreMenu.hidden;
+      el.moreMenu.hidden = true;
+      el.btnMoreMenu.setAttribute('aria-expanded', 'false');
+      if (returnFocus && wasOpen) el.btnMoreMenu.focus();
+    };
+    const openMore = (focusFirst = false) => {
+      el.moreMenu.hidden = false;
+      el.btnMoreMenu.setAttribute('aria-expanded', 'true');
+      if (focusFirst) {
+        const items = getMenuItems();
+        if (items.length) items[0].focus();
+      }
+    };
+    el.btnMoreMenu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (el.moreMenu.hidden) openMore(e.detail === 0);
+      else closeMore(false);
+    });
+    el.btnMoreMenu.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        openMore(true);
+      }
+    });
+    el.moreMenu.addEventListener('keydown', (e) => {
+      const items = getMenuItems();
+      if (!items.length) return;
+      const idx = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') { e.preventDefault(); items[(idx + 1) % items.length].focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); items[(idx - 1 + items.length) % items.length].focus(); }
+      else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
+      else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
+      else if (e.key === 'Tab') { closeMore(false); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMore(true); }
+    });
+    document.addEventListener('click', (e) => { if (!el.moreMenu.hidden && !el.moreMenuWrap.contains(e.target)) closeMore(false); });
 
     el.btnCopyImg.addEventListener('click', () => { closeMore(); copyImageToClipboard(); });
     el.btnQuickRotR.addEventListener('click', () => { closeMore(); transformImage('rotR'); });
@@ -1582,8 +1648,7 @@
       if (state.tool === 'text') {
         state.pendingTextPt = pt;
         el.txtOverlayInput.value = '';
-        el.modalText.hidden = false;
-        setTimeout(() => el.txtOverlayInput.focus(), 30);
+        openDialog(el.modalText, el.txtOverlayInput);
         return;
       }
 
@@ -1681,7 +1746,7 @@
     // Text overlay commit
     const commitTextOverlay = () => {
       const txt = el.txtOverlayInput.value.trim();
-      el.modalText.hidden = true;
+      closeDialog(el.modalText);
       if (!txt || !state.pendingTextPt) return;
       pushUndoSnapshot();
       const ctx = state.baseCanvas.getContext('2d');
@@ -1707,27 +1772,62 @@
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitTextOverlay(); }
     });
 
+    // Ariakit RadioGroup roving arrow-key navigation helper
+    const bindRadioGroupKeys = (container, itemSel, onPick) => {
+      if (!container) return;
+      container.addEventListener('keydown', (e) => {
+        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+        const items = Array.from(container.querySelectorAll(itemSel));
+        const cur = items.indexOf(document.activeElement);
+        if (cur < 0 || !items.length) return;
+        e.preventDefault();
+        let next = cur;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (cur + 1) % items.length;
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (cur - 1 + items.length) % items.length;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = items.length - 1;
+        items[next].focus();
+        onPick(items[next]);
+      });
+    };
+
     // Export Modal controls
     el.btnSaveOpen.addEventListener('click', () => openExportModal());
     el.expFmtRow.querySelectorAll('.seg-btn').forEach((b) => {
       b.addEventListener('click', () => setExportFormat(b.dataset.fmt));
     });
+    bindRadioGroupKeys(el.expFmtRow, '.seg-btn', (b) => setExportFormat(b.dataset.fmt));
+
+    const selectPdfPage = (b) => {
+      state.expPdfPage = b.dataset.pdfpage || 'fit';
+      el.expPdfPageRow.querySelectorAll('.seg-btn').forEach((x) => {
+        const on = x === b;
+        x.classList.toggle('active', on);
+        x.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
+      updateExportMetaLabel();
+    };
     if (el.expPdfPageRow) {
       el.expPdfPageRow.querySelectorAll('.seg-btn').forEach((b) => {
-        b.addEventListener('click', () => {
-          state.expPdfPage = b.dataset.pdfpage || 'fit';
-          el.expPdfPageRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
-          updateExportMetaLabel();
-        });
+        b.addEventListener('click', () => selectPdfPage(b));
       });
+      bindRadioGroupKeys(el.expPdfPageRow, '.seg-btn', selectPdfPage);
     }
-    el.expSizeGrid.querySelectorAll('.size-card').forEach((c) => {
-      c.addEventListener('click', () => {
-        state.expSize = c.dataset.size;
-        el.expSizeGrid.querySelectorAll('.size-card').forEach((x) => x.classList.toggle('active', x === c));
-        updateExportEstimates();
+
+    const selectExpSize = (c) => {
+      state.expSize = c.dataset.size;
+      el.expSizeGrid.querySelectorAll('.size-card').forEach((x) => {
+        const on = x === c;
+        x.classList.toggle('active', on);
+        x.setAttribute('aria-checked', on ? 'true' : 'false');
       });
+      updateExportEstimates();
+    };
+    el.expSizeGrid.querySelectorAll('.size-card').forEach((c) => {
+      c.addEventListener('click', () => selectExpSize(c));
     });
+    bindRadioGroupKeys(el.expSizeGrid, '.size-card', selectExpSize);
+
     el.inpExpW.addEventListener('input', () => {
       const nw = parseInt(el.inpExpW.value, 10);
       if (nw > 0 && state.baseCanvas.width) {
@@ -1755,8 +1855,20 @@
     el.btnConfirmExport.addEventListener('click', () => performExport(false));
     el.btnSaveDirectDesktop.addEventListener('click', () => performExport(true));
 
-    document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { $(b.dataset.close).hidden = true; }));
-    document.querySelectorAll('.modal-backdrop').forEach((bd) => bd.addEventListener('click', (e) => { if (e.target === bd) bd.hidden = true; }));
+    document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeDialog($(b.dataset.close))));
+    document.querySelectorAll('.modal-backdrop').forEach((bd) => {
+      bd.addEventListener('click', (e) => { if (e.target === bd) closeDialog(bd); });
+      // Ariakit Dialog focus trap (Tab / Shift+Tab stays inside open modal!)
+      bd.addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab' || bd.hidden) return;
+        const focusables = Array.from(bd.querySelectorAll('button:not([disabled]):not([hidden]), input:not([disabled]):not([hidden]), textarea:not([disabled]):not([hidden]), select:not([disabled]):not([hidden])'))
+          .filter((n) => n.offsetParent !== null);
+        if (!focusables.length) return;
+        const first = focusables[0], last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      });
+    });
 
     // Keyboard Shortcuts
     window.addEventListener('keydown', (e) => {
@@ -1775,8 +1887,9 @@
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); redo(); return; }
       if (e.key === 'Escape') {
-        closeMore();
-        document.querySelectorAll('.modal-backdrop:not([hidden])').forEach((m) => { m.hidden = true; });
+        if (!el.moreMenu.hidden) { closeMore(true); return; }
+        const openModals = Array.from(document.querySelectorAll('.modal-backdrop:not([hidden])'));
+        if (openModals.length) { openModals.forEach((m) => closeDialog(m)); return; }
         if (state.tool === 'crop') setTool('pan');
         return;
       }

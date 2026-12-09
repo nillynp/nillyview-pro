@@ -18,9 +18,14 @@ html[data-theme="light"] {
   --suite-tip-border: #d2d8e0;
 }
 
-button:focus-visible, a[href]:focus-visible, [role="button"]:focus-visible {
+button:focus-visible, a[href]:focus-visible, [role="button"]:focus-visible, [role="radio"]:focus-visible, [role="menuitem"]:focus-visible {
   outline: 2px solid var(--suite-focus);
-  outline-offset: -2px;
+  outline-offset: 2px;
+}
+button.primary-btn:focus-visible, button.seg-btn.active:focus-visible {
+  outline: 2px solid var(--suite-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--bg-well, #141519);
 }
 
 button:is(.icon-btn, .text-btn, .tool-btn, .secondary-btn, .menu-item):not(:disabled, [aria-disabled="true"], .active, .danger):hover {
