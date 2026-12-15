@@ -1,8 +1,8 @@
 // ============================================================================
-// NillyView Pro — Native 62-Format Windows Image, RAW, SVG & PSD Host
+// NillyView Pro — Native 118-Format Windows Image, RAW, Design, Affinity, Corel & CAD Host
 // created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/
 // Strictly C# 5 compatible (.NET Framework 4.x csc.exe — 0 external DLLs)
-// 0 MB background RAM when closed · 4-Tier Universal Image Decoder Pipeline
+// 0 MB background RAM when closed · 5-Tier Universal Image, Print & CAD Decoder Pipeline
 // ============================================================================
 
 using System;
@@ -26,12 +26,12 @@ using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("NillyView Pro")]
-[assembly: AssemblyDescription("Ultra-lightweight Image, RAW, SVG & PSD Studio — created by Nilly graphics (Sotiris Christos)")]
+[assembly: AssemblyDescription("Ultra-lightweight 118+ Format Image, RAW, Design, Affinity, Corel & CAD Studio — created by Nilly graphics (Sotiris Christos)")]
 [assembly: AssemblyCompany("Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyProduct("NillyView Pro")]
 [assembly: AssemblyCopyright("Copyright (c) Nilly graphics (Sotiris Christos)")]
-[assembly: AssemblyVersion("1.3.8.0")]
-[assembly: AssemblyFileVersion("1.3.8.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
 
 namespace NillyViewPro
 {
@@ -43,6 +43,7 @@ namespace NillyViewPro
         private static List<string> _files = new List<string>();
         private static int _currentIndex = -1;
         private static string _currentFolder = "";
+        private static string _dropTempDir = null;
 
         private static volatile bool _running = true;
         private static volatile bool _sawClient = false;
@@ -60,20 +61,34 @@ namespace NillyViewPro
             ".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".webp", ".avif", ".gif", ".bmp", ".dib", ".ico", ".svg"
         };
 
-        // All 62 supported image, vector, Camera RAW & graphic design extensions
+        // All 118+ supported Image, Camera RAW, Graphic Design, Affinity, Corel, Architecture, AutoCAD, Fusion & 3D extensions
         private static readonly HashSet<string> SupportedExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            // Web & Standard
+            // Web & Standard Raster / Vector
             ".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".webp", ".avif", ".gif", ".bmp", ".dib", ".ico", ".svg", ".svgz",
-            // Apple, Next-Gen & Pro Raster (Windows 11 WIC)
-            ".heic", ".heif", ".hif", ".jxl", ".tif", ".tiff", ".dds", ".jxr", ".wdp", ".hdp",
+            // Apple, Next-Gen & Pro Raster (Windows 11 WIC + Native)
+            ".heic", ".heif", ".hif", ".jxl", ".tif", ".tiff", ".dds", ".jxr", ".wdp", ".hdp", ".tga", ".ppm", ".pgm", ".pbm", ".hdr", ".wmf", ".emf",
             // 38 Camera RAW formats (Native Windows 11 WIC Raw Image Extension / libraw)
             ".cr2", ".cr3", ".crw", ".nef", ".nrw", ".arw", ".sr2", ".srf", ".dng", ".raf",
             ".orf", ".ori", ".rw2", ".rwl", ".pef", ".ptx", ".srw", ".3fr", ".fff", ".iiq",
             ".x3f", ".kdc", ".dcr", ".mrw", ".mef", ".mos", ".erf", ".raw", ".ari", ".bay",
             ".cap", ".dcs", ".drf", ".eip", ".k25", ".pxn",
-            // Graphic Design & Binary Decoders + Shell Preview
-            ".psd", ".psb", ".tga", ".ppm", ".pgm", ".pbm", ".afdesign", ".afphoto", ".afpub", ".ai", ".eps"
+            // Adobe Creative Suite (Illustrator, EPS/PS, Photoshop PSD/PSB, InDesign, XD, PDF)
+            ".ai", ".ait", ".eps", ".epsf", ".epsi", ".ps", ".pdf",
+            ".psd", ".psb", ".pdd", ".psdt", ".abr",
+            ".indd", ".indt", ".idml", ".indl", ".indb", ".inx", ".xd",
+            // ALL Affinity Formats (v1, v2 & v3 Unified .af!)
+            ".afdesign", ".afphoto", ".afpub", ".af", ".aftemplate", ".afpackage", ".afassets", ".afbrushes", ".afstyles",
+            // ALL CorelDRAW & Corel Suite Formats
+            ".cdr", ".cdt", ".cmx", ".cpt", ".ccx", ".des", ".pat",
+            // AutoCAD, Architecture & BIM
+            ".dwg", ".dwt", ".dxf", ".dwf", ".dwfx", ".dgn",
+            ".rvt", ".rfa", ".rte", ".skp", ".3dm", ".pln", ".pla", ".gsm", ".ifc",
+            // Autodesk Fusion 360, Mechanical CAD & 3D Meshes
+            ".f3d", ".f3z", ".stl", ".obj", ".ply", ".3mf", ".step", ".stp", ".iges", ".igs",
+            ".sldprt", ".sldasm", ".slddrw", ".ipt", ".iam", ".idw", ".max", ".c4d", ".blend", ".glb", ".fbx",
+            // Other Creative Apps (Krita, OpenRaster, Sketch, Figma, Procreate, GIMP, Clip Studio)
+            ".kra", ".ora", ".sketch", ".fig", ".procreate", ".xcf", ".clip"
         };
 
         [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
@@ -296,6 +311,7 @@ namespace NillyViewPro
             }
 
             try { _listener.Stop(); } catch { }
+            try { if (!string.IsNullOrEmpty(_dropTempDir) && Directory.Exists(_dropTempDir)) Directory.Delete(_dropTempDir, true); } catch { }
             return 0;
         }
 
@@ -595,6 +611,16 @@ namespace NillyViewPro
             return diff == 0;
         }
 
+        private static string SanitizeUploadFileName(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return null;
+            string name = Path.GetFileName(raw.Replace('/', '\\'));
+            if (string.IsNullOrEmpty(name)) return null;
+            foreach (char bad in Path.GetInvalidFileNameChars()) name = name.Replace(bad, '_');
+            if (name.Length > 180) name = name.Substring(name.Length - 180);
+            return name;
+        }
+
         private static int ParseQueryIndex(HttpRequest req)
         {
             string s;
@@ -689,8 +715,8 @@ namespace NillyViewPro
 
                                 using (OpenFileDialog dlg = new OpenFileDialog())
                                 {
-                                    dlg.Title = "NillyView Pro — Άνοιγμα Εικόνας / RAW / SVG / PSD";
-                                    dlg.Filter = "Όλες οι εικόνες & RAW (62 formats)|*.jpg;*.jpeg;*.png;*.webp;*.avif;*.gif;*.svg;*.svgz;*.bmp;*.ico;*.heic;*.heif;*.jxl;*.tif;*.tiff;*.cr2;*.cr3;*.nef;*.arw;*.dng;*.raf;*.orf;*.rw2;*.pef;*.srw;*.raw;*.psd;*.tga;*.afdesign;*.afphoto;*.ai;*.eps|Camera RAW|*.cr2;*.cr3;*.crw;*.nef;*.nrw;*.arw;*.dng;*.raf;*.orf;*.rw2;*.pef;*.srw;*.raw;*.3fr;*.fff;*.iiq;*.x3f|Όλα τα αρχεία|*.*";
+                                    dlg.Title = "NillyView Pro — Άνοιγμα Εικόνας / Design / Affinity / Corel / CAD / 3D";
+                                    dlg.Filter = "Όλα τα υποστηριζόμενα (118+ formats)|*.jpg;*.jpeg;*.png;*.webp;*.avif;*.gif;*.svg;*.svgz;*.bmp;*.ico;*.heic;*.heif;*.jxl;*.tif;*.tiff;*.tga;*.hdr;*.wmf;*.emf;*.cr2;*.cr3;*.nef;*.arw;*.dng;*.raf;*.orf;*.rw2;*.pef;*.srw;*.raw;*.ai;*.ait;*.eps;*.epsf;*.epsi;*.ps;*.pdf;*.psd;*.psb;*.pdd;*.psdt;*.indd;*.indt;*.idml;*.xd;*.afdesign;*.afphoto;*.afpub;*.af;*.aftemplate;*.afpackage;*.cdr;*.cdt;*.cmx;*.cpt;*.ccx;*.des;*.dwg;*.dwt;*.dxf;*.dwf;*.dwfx;*.dgn;*.rvt;*.rfa;*.skp;*.3dm;*.pln;*.pla;*.ifc;*.f3d;*.f3z;*.stl;*.obj;*.ply;*.3mf;*.step;*.stp;*.iges;*.igs;*.sldprt;*.sldasm;*.slddrw;*.ipt;*.iam;*.idw;*.max;*.c4d;*.blend;*.glb;*.kra;*.ora;*.sketch;*.fig;*.procreate;*.xcf;*.clip|Graphic Design (AI, EPS, PSD/PSB, InDesign, Affinity, Corel)|*.ai;*.ait;*.eps;*.epsf;*.epsi;*.ps;*.pdf;*.psd;*.psb;*.pdd;*.psdt;*.indd;*.indt;*.idml;*.xd;*.afdesign;*.afphoto;*.afpub;*.af;*.aftemplate;*.afpackage;*.cdr;*.cdt;*.cmx;*.cpt;*.ccx;*.des;*.kra;*.ora;*.sketch;*.fig;*.procreate;*.xcf;*.clip;*.svg;*.svgz|CAD, AutoCAD, Fusion & 3D (DWG, DXF, F3D, STL, OBJ, STEP, RVT, SKP)|*.dwg;*.dwt;*.dxf;*.dwf;*.dwfx;*.dgn;*.rvt;*.rfa;*.rte;*.skp;*.3dm;*.pln;*.pla;*.ifc;*.f3d;*.f3z;*.stl;*.obj;*.ply;*.3mf;*.step;*.stp;*.iges;*.igs;*.sldprt;*.sldasm;*.slddrw;*.ipt;*.iam;*.idw;*.max;*.c4d;*.blend;*.glb;*.fbx|Camera RAW (38+ formats)|*.cr2;*.cr3;*.crw;*.nef;*.nrw;*.arw;*.dng;*.raf;*.orf;*.rw2;*.pef;*.srw;*.raw;*.3fr;*.fff;*.iiq;*.x3f|Όλα τα αρχεία|*.*";
                                     if (!string.IsNullOrEmpty(_currentFolder) && Directory.Exists(_currentFolder))
                                         dlg.InitialDirectory = _currentFolder;
                                     if (dlg.ShowDialog(owner) == DialogResult.OK) chosen = dlg.FileName;
@@ -884,6 +910,41 @@ namespace NillyViewPro
                 return;
             }
 
+            if (string.Equals(req.Path, "/api/open-upload", StringComparison.OrdinalIgnoreCase) && req.Method == "POST")
+            {
+                Interlocked.Increment(ref _activeBusyOps);
+                try
+                {
+                    string rawName;
+                    req.Query.TryGetValue("name", out rawName);
+                    string safeName = SanitizeUploadFileName(rawName);
+                    if (string.IsNullOrEmpty(safeName) || req.Body == null || req.Body.Length == 0)
+                    {
+                        SendResponse(stream, 400, "Bad Request", "text/plain", Encoding.ASCII.GetBytes("Empty upload"), null);
+                        return;
+                    }
+                    if (string.IsNullOrEmpty(_dropTempDir))
+                    {
+                        _dropTempDir = Path.Combine(Path.GetTempPath(), "NillyViewPro_Drop_" + Process.GetCurrentProcess().Id);
+                        Directory.CreateDirectory(_dropTempDir);
+                    }
+                    string dstPath = Path.Combine(_dropTempDir, safeName);
+                    File.WriteAllBytes(dstPath, req.Body);
+                    LoadPathIntoFolderList(dstPath);
+                    SendJson(stream, BuildFolderListJson());
+                }
+                catch (Exception ex)
+                {
+                    SendResponse(stream, 500, "Error", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(ex.Message), null);
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _lastPingTicks, DateTime.UtcNow.Ticks);
+                    Interlocked.Decrement(ref _activeBusyOps);
+                }
+                return;
+            }
+
             if (string.Equals(req.Path, "/api/saveas", StringComparison.OrdinalIgnoreCase) && req.Method == "POST")
             {
                 HandleSaveAs(client, stream, req);
@@ -1072,17 +1133,15 @@ namespace NillyViewPro
                 catch { }
             }
 
-            // TIER 3A: Pure-C# Adobe Photoshop (.psd) composite / embedded preview
-            if (ext == ".psd")
+            // TIER 3A: Universal Design, Print, Affinity, Corel, AutoCAD, Fusion & 3D Native Engine!
+            string dcMime, dcTier, dcNote;
+            byte[] dcBytes = DesignCadDecoders.TryDecodeDesignOrCad(filePath, ext, 3000, out dcMime, out dcTier, out dcNote);
+            if (dcBytes != null && dcBytes.Length > 0)
             {
-                string mime;
-                byte[] psdImg = TryDecodePsd(filePath, out mime);
-                if (psdImg != null && psdImg.Length > 0)
-                {
-                    hdr["X-Decode-Tier"] = "PSD-Native";
-                    SendResponse(stream, 200, "OK", mime, psdImg, hdr);
-                    return;
-                }
+                hdr["X-Decode-Tier"] = string.IsNullOrEmpty(dcTier) ? "Design-Native" : dcTier;
+                if (!string.IsNullOrEmpty(dcNote)) hdr["X-Design-Info"] = Uri.EscapeDataString(dcNote);
+                SendResponse(stream, 200, "OK", dcMime, dcBytes, hdr);
+                return;
             }
 
             // TIER 3B: Pure-C# Targa (.tga)
@@ -1133,6 +1192,14 @@ namespace NillyViewPro
                     SendResponse(stream, 200, "OK", "image/svg+xml", File.ReadAllBytes(filePath), sh);
                     return;
                 }
+            }
+
+            string tMime, tTier, tNote;
+            byte[] dcThumb = DesignCadDecoders.TryDecodeDesignOrCad(filePath, ext, 360, out tMime, out tTier, out tNote);
+            if (dcThumb != null && dcThumb.Length > 0)
+            {
+                SendResponse(stream, 200, "OK", tMime, dcThumb, null);
+                return;
             }
 
             byte[] thumb = TryDecodeWithShell(filePath, 180);
@@ -1555,7 +1622,7 @@ namespace NillyViewPro
             double dpiX = 96, dpiY = 96;
             string pixelFmt = "", camMake = "", camModel = "", lens = "", iso = "", aperture = "", shutter = "", focal = "", dateTaken = "";
 
-            if (ext == ".psd")
+            if (ext == ".psd" || ext == ".psb" || ext == ".pdd" || ext == ".psdt")
             {
                 try
                 {
@@ -1565,11 +1632,11 @@ namespace NillyViewPro
                         byte[] sig = br.ReadBytes(4);
                         if (sig.Length == 4 && sig[0] == '8' && sig[1] == 'B' && sig[2] == 'P' && sig[3] == 'S')
                         {
-                            ReadBE16(br); br.ReadBytes(6);
+                            int ver = ReadBE16(br); br.ReadBytes(6);
                             int ch = ReadBE16(br); h = (int)ReadBE32(br); w = (int)ReadBE32(br);
                             int dp = ReadBE16(br); int cm = ReadBE16(br);
-                            string cmName = cm == 4 ? "CMYK" : (cm == 3 ? "RGB" : (cm == 1 ? "Grayscale" : "Mode " + cm));
-                            pixelFmt = cmName + " " + dp + "-bit (" + ch + " ch)";
+                            string cmName = cm == 4 ? "CMYK" : (cm == 3 ? "RGB" : (cm == 1 ? "Grayscale" : (cm == 2 ? "Indexed" : "Mode " + cm)));
+                            pixelFmt = (ver == 2 ? "PSB " : "PSD ") + cmName + " " + dp + "-bit (" + ch + " ch)";
                         }
                     }
                 }
@@ -1577,6 +1644,8 @@ namespace NillyViewPro
             }
             else if (ext != ".svg" && ext != ".svgz")
             {
+                string dNote = DesignCadDecoders.ExtractDesignMetadataNote(filePath, ext);
+                if (!string.IsNullOrEmpty(dNote)) pixelFmt = dNote;
                 try
                 {
                     using (FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
@@ -1797,7 +1866,7 @@ namespace NillyViewPro
                     if (File.Exists(stableExe)) targetExe = stableExe;
                 }
 
-                string marker = Path.Combine(appDir, ".nillyview_standalone_v1");
+                string marker = Path.Combine(appDir, ".nillyview_standalone_v2");
                 string prevExe = File.Exists(marker) ? File.ReadAllText(marker, Encoding.UTF8).Trim() : "";
                 string expectedCmd = "\"" + targetExe + "\" \"%1\"";
 
@@ -1854,7 +1923,7 @@ namespace NillyViewPro
                     if (k != null)
                     {
                         k.SetValue("ApplicationName", "NillyView Pro");
-                        k.SetValue("ApplicationDescription", "Ultra-light Image, Camera RAW (38+), SVG & PSD Studio — created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/");
+                        k.SetValue("ApplicationDescription", "Ultra-light 118+ Format Image, RAW, Design, Affinity, Corel, AutoCAD & Fusion Studio — created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/");
                     }
                 }
                 using (RegistryKey supKey = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\NillyViewPro.exe\SupportedTypes"))

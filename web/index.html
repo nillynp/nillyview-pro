@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="NillyView Pro" />
   <meta name="author" content="Nilly graphics (Sotiris Christos) — https://nillygraphics.com/" />
-  <meta name="description" content="NillyView Pro — Πανάλαφρος, ακαριαίος Image, Camera RAW (38+ formats), SVG, HEIC & PSD Viewer + Quick Editor. created by Nilly graphics (Sotiris Christos)." />
-  <title>NillyView Pro — Image &amp; RAW Studio | Nilly graphics</title>
+  <meta name="description" content="NillyView Pro — Πανάλαφρος, ακαριαίος 118+ Format Image, Camera RAW, Adobe (AI/EPS/PSD/PSB/INDD), Affinity, CorelDRAW, AutoCAD (DWG/DXF) & Fusion 360 / 3D Viewer. created by Nilly graphics (Sotiris Christos)." />
+  <title>NillyView Pro — Design, RAW &amp; CAD Studio | Nilly graphics</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg?v=131" />
   <link rel="shortcut icon" href="./favicon.ico?v=131" />
   <link rel="apple-touch-icon" href="./icon.svg?v=131" />
@@ -28,7 +28,7 @@
         <div class="brand" id="btnHomeLogo" title="NillyView Pro — created by Nilly graphics (Sotiris Christos)">
           <img src="./icon.svg?v=131" alt="" width="22" height="22" style="border-radius:5px;display:block;flex-shrink:0;" />
           <span class="brand-name">NillyView Pro</span>
-          <span class="brand-sub hide-xs">Image &amp; RAW</span>
+          <span class="brand-sub hide-xs">Design · RAW · CAD</span>
         </div>
         <span id="imgFileName" class="doc-filename" title=""></span>
         <span id="imgQuickSpec" class="quick-spec" hidden></span>
@@ -211,10 +211,10 @@
             <div class="empty-icon">
               <img src="./icon.svg?v=131" width="58" height="58" alt="NillyView Pro" />
             </div>
-            <h1>Άνοιξε εικόνα, Camera RAW, SVG ή PSD</h1>
-            <p class="empty-sub">Υποστηρίζει <strong>62+ formats</strong> (JPG, PNG, WebP, AVIF, SVG, HEIC, JXL, TIFF, PSD, TGA, Affinity &amp; 38 Camera RAW: CR2/CR3/NEF/ARW/DNG/RAF/ORF). Πανάλαφρο, ακαριαίο, 100% τοπικά.</p>
+            <h1>Άνοιξε εικόνα, Design, Affinity, Corel, CAD ή 3D</h1>
+            <p class="empty-sub">Υποστηρίζει <strong>144+ formats</strong> — Εικόνες &amp; 38 Camera RAW, <strong>Adobe</strong> (AI, EPS, PSD/PSB, InDesign, PDF), <strong>Affinity</strong> (όλα τα .af*), <strong>CorelDRAW</strong> (CDR, CMX, CPT), <strong>AutoCAD &amp; Αρχιτεκτονικά</strong> (DWG, DXF, RVT, SKP, 3DM, PLN, IFC) &amp; <strong>Fusion / 3D</strong> (F3D, STL, OBJ, 3MF, STEP, IGES, BLEND). 100% τοπικά.</p>
             <div class="empty-actions">
-              <button id="btnEmptyOpen" class="primary-btn lg">Άνοιγμα Εικόνας</button>
+              <button id="btnEmptyOpen" class="primary-btn lg">Άνοιγμα Αρχείου</button>
               <button id="btnEmptyPaste" class="secondary-btn lg">Επικόλληση (Ctrl+V)</button>
             </div>
           </div>
@@ -229,7 +229,7 @@
           <div id="imgStage" class="img-stage">
             <canvas id="viewCanvas"></canvas>
             <canvas id="overlayCanvas"></canvas>
-            <div id="loadingBadge" class="loading-badge" hidden>Αποκωδικοποίηση RAW…</div>
+            <div id="loadingBadge" class="loading-badge" hidden>Φόρτωση…</div>
           </div>
         </div>
 
@@ -265,7 +265,7 @@
 
     <!-- QUIET STUDIO STATUS FOOTER -->
     <footer class="studio-footer">
-      <span id="statusText">Έτοιμο · 62+ formats · 100% τοπικά</span>
+      <span id="statusText">Έτοιμο · 144+ formats (Design, RAW, Affinity, Corel, AutoCAD &amp; Fusion) · 100% τοπικά</span>
       <span class="footer-links">
         <a href="https://nillygraphics.com/terms-and-conditions/el/#free-software" target="_blank" rel="noopener noreferrer" class="terms-link">Όροι &amp; Άδεια (MIT)</a>
         <span>·</span>
@@ -275,7 +275,7 @@
   </div>
 
   <!-- HIDDEN FILE INPUT (for Web / Mobile PWA mode) -->
-  <input id="fileOpenInput" type="file" accept="image/*,.svg,.svgz,.webp,.avif,.heic,.tif,.tiff,.psd,.tga,.dng,.cr2,.cr3,.nef,.arw,.raf" multiple hidden />
+  <input id="fileOpenInput" type="file" accept="image/*,.svg,.svgz,.webp,.avif,.heic,.tif,.tiff,.tga,.hdr,.wmf,.emf,.dng,.cr2,.cr3,.nef,.arw,.raf,.ai,.ait,.eps,.epsf,.epsi,.ps,.pdf,.psd,.psb,.pdd,.psdt,.indd,.indt,.idml,.xd,.afdesign,.afphoto,.afpub,.af,.aftemplate,.afpackage,.cdr,.cdt,.cmx,.cpt,.ccx,.des,.dwg,.dwt,.dxf,.dwf,.dwfx,.dgn,.rvt,.rfa,.skp,.3dm,.pln,.pla,.ifc,.f3d,.f3z,.stl,.obj,.ply,.3mf,.step,.stp,.iges,.igs,.sldprt,.sldasm,.slddrw,.ipt,.iam,.idw,.max,.c4d,.blend,.glb,.kra,.ora,.sketch,.fig,.procreate,.xcf,.clip" multiple hidden />
 
   <!-- MODAL 1: SMART EXPORT, CONVERT & RESIZE SHEET -->
   <div id="modalExport" class="modal-backdrop" hidden>

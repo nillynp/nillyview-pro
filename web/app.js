@@ -22,6 +22,7 @@
     folder: '',
     meta: null,
     decodeTier: '',
+    designInfo: '',
 
     // Active editable bitmap buffer (offscreen canvas holds current committed image!)
     baseCanvas: document.createElement('canvas'),
@@ -300,14 +301,27 @@
     });
   }
 
+  const VECTOR_EXTS = new Set([
+    'SVG', 'SVGZ', 'AI', 'AIT', 'EPS', 'EPSF', 'EPSI', 'PS', 'PDF',
+    'CDR', 'CDT', 'CMX', 'CCX', 'DES', 'AFDESIGN', 'AFPUB', 'AF',
+    'INDD', 'INDT', 'IDML', 'DWG', 'DWT', 'DXF', 'DWFX', 'DWF', 'DGN',
+    'WMF', 'EMF', 'STEP', 'STP', 'IGES', 'IGS', 'IFC'
+  ]);
+  function isVectorItem(item) {
+    return !!(item && VECTOR_EXTS.has(String(item.ext || '').toUpperCase()));
+  }
+
   async function fetchDesktopImageUrl(idx) {
     if (state.prefetchMap.has(idx)) return state.prefetchMap.get(idx);
     const resp = await fetch(`/api/img?t=${encodeURIComponent(SESSION_TOKEN)}&i=${idx}`);
     if (!resp.ok) throw new Error(await resp.text());
     const tier = resp.headers.get('X-Decode-Tier') || '';
+    const rawInfo = resp.headers.get('X-Design-Info') || '';
+    let designInfo = '';
+    try { designInfo = rawInfo ? decodeURIComponent(rawInfo) : ''; } catch (_) { designInfo = rawInfo; }
     const blob = await resp.blob();
     const blobUrl = URL.createObjectURL(blob);
-    const entry = { blobUrl, tier };
+    const entry = { blobUrl, tier, designInfo };
     state.prefetchMap.set(idx, entry);
     // Keep prefetch cache tiny (only last 4 images) so RAM stays ultra-lean!
     if (state.prefetchMap.size > 5) {
@@ -364,20 +378,29 @@
     try {
       let srcUrl = item.url;
       state.decodeTier = 'Web';
+      state.designInfo = '';
       if (DESKTOP_MODE && SESSION_TOKEN && !item.url) {
         const fetched = await fetchDesktopImageUrl(idx);
         srcUrl = fetched.blobUrl;
         state.decodeTier = fetched.tier;
+        state.designInfo = fetched.designInfo || '';
       }
 
       const img = await loadImgElement(srcUrl);
-      // For SVG files with missing natural dimensions, pick crisp 1200px default
-      const natW = img.naturalWidth || 1200;
-      const natH = img.naturalHeight || 900;
+      let natW = img.naturalWidth || 1200;
+      let natH = img.naturalHeight || 900;
+      // For crisp infinite-resolution SVG/SVGZ vectors, render at 2400px instead of small intrinsic CSS size!
+      if (/^SVGZ?$/i.test(item.ext) && Math.max(natW, natH) < 2400) {
+        const sc = 2400 / Math.max(natW, natH, 1);
+        natW = Math.max(64, Math.round(natW * sc));
+        natH = Math.max(64, Math.round(natH * sc));
+      }
 
       state.baseCanvas.width = natW;
       state.baseCanvas.height = natH;
       const bctx = state.baseCanvas.getContext('2d');
+      bctx.imageSmoothingEnabled = true;
+      bctx.imageSmoothingQuality = 'high';
       bctx.clearRect(0, 0, natW, natH);
       bctx.drawImage(img, 0, 0, natW, natH);
 
@@ -434,13 +457,23 @@
     const item = state.items[state.currentIdx];
     if (!item) return;
     const w = state.baseCanvas.width, h = state.baseCanvas.height;
-    const mp = ((w * h) / 1000000).toFixed(1);
     const sz = item.size ? formatBytes(item.size) : '';
-    const spec = `${w} × ${h} px${sz ? ' · ' + sz : ''} · ${item.ext}`;
-    el.imgQuickSpec.textContent = spec;
-    el.imgQuickSpec.hidden = false;
     const tierTxt = state.decodeTier ? ` · ${state.decodeTier}` : '';
-    setStatus(`${item.name} · ${w}×${h} px (${mp} MP · ${formatAspect(w, h)})${sz ? ' · ' + sz : ''}${tierTxt}`);
+    if (isVectorItem(item)) {
+      const mmMatch = state.designInfo && state.designInfo.match(/(\d+(?:\.\d+)?×\d+(?:\.\d+)?\s*mm)/i);
+      const dimTag = mmMatch ? mmMatch[1] : 'Vector';
+      const spec = `${dimTag}${sz ? ' · ' + sz : ''} · ${item.ext}`;
+      el.imgQuickSpec.textContent = spec;
+      el.imgQuickSpec.hidden = false;
+      const extraInfo = state.designInfo ? ` · ${state.designInfo}` : '';
+      setStatus(`${item.name} · Vector${extraInfo}${sz ? ' · ' + sz : ''}${tierTxt}`);
+    } else {
+      const mp = ((w * h) / 1000000).toFixed(1);
+      const spec = `${w} × ${h} px${sz ? ' · ' + sz : ''} · ${item.ext}`;
+      el.imgQuickSpec.textContent = spec;
+      el.imgQuickSpec.hidden = false;
+      setStatus(`${item.name} · ${w}×${h} px (${mp} MP · ${formatAspect(w, h)})${sz ? ' · ' + sz : ''}${tierTxt}`);
+    }
     if (!el.infoRail.hidden) renderInfoPanel();
   }
 
@@ -490,7 +523,8 @@
     el.viewCanvas.style.width = dispW + 'px';
     el.viewCanvas.style.height = dispH + 'px';
     el.imgStage.style.transform = `translate(${Math.round(state.panX)}px, ${Math.round(state.panY)}px)`;
-    el.viewCanvas.classList.toggle('pixelated', state.zoom >= 2.5);
+    const curItem = state.items[state.currentIdx];
+    el.viewCanvas.classList.toggle('pixelated', !isVectorItem(curItem) && state.zoom >= 2.5);
     el.lblZoom.textContent = state.fitMode ? 'Fit' : Math.round(state.zoom * 100) + '%';
   }
 
@@ -554,14 +588,21 @@
     const mmH = (h / 300) * 25.4;
     const mp = ((w * h) / 1000000).toFixed(2);
 
+    const curItem = state.items[state.currentIdx];
+    const isVec = isVectorItem(curItem);
     const rows = [
-      ['Αρχείο', m.name || (state.items[state.currentIdx]?.name || '—')],
-      ['Μορφή', (m.ext || '—') + (state.decodeTier ? ` (${state.decodeTier})` : '')],
-      ['Διαστάσεις (px)', `${w} × ${h} px (${mp} MP)`],
-      ['Αναλογία', formatAspect(w, h)],
-      ['Εκτύπωση @ 300 DPI', `${mmW.toFixed(1)} × ${mmH.toFixed(1)} mm (${(mmW / 10).toFixed(1)} × ${(mmH / 10).toFixed(1)} cm)`],
-      ['Μέγεθος δίσκου', formatBytes(m.size || 0)]
+      ['Αρχείο', m.name || (curItem?.name || '—')],
+      ['Μορφή', (m.ext || '—') + (state.decodeTier ? ` (${state.decodeTier})` : '')]
     ];
+    if (isVec) {
+      rows.push(['Τύπος', state.designInfo ? `Vector · ${state.designInfo}` : 'Vector (Διανυσματικό)']);
+      rows.push(['Αναλογία', formatAspect(w, h)]);
+    } else {
+      rows.push(['Διαστάσεις (px)', `${w} × ${h} px (${mp} MP)`]);
+      rows.push(['Αναλογία', formatAspect(w, h)]);
+      rows.push(['Εκτύπωση @ 300 DPI', `${mmW.toFixed(1)} × ${mmH.toFixed(1)} mm (${(mmW / 10).toFixed(1)} × ${(mmH / 10).toFixed(1)} cm)`]);
+    }
+    rows.push(['Μέγεθος δίσκου', formatBytes(m.size || 0)]);
     if (m.pixelFormat) rows.push(['Χρωματικός χώρος', m.pixelFormat]);
     if (m.dpiX && m.dpiX !== 96) rows.push(['Ενσωματωμένο DPI', `${m.dpiX} × ${m.dpiY} DPI`]);
     if (m.cameraMake || m.cameraModel) rows.push(['Κάμερα', `${m.cameraMake || ''} ${m.cameraModel || ''}`.trim()]);
@@ -1258,11 +1299,39 @@
   // ==========================================================================
   // WEB LOCAL FILES LOADER (Mobile / Hostinger / Drag & Drop)
   // ==========================================================================
-  function loadLocalWebFiles(fileList) {
-    const arr = Array.from(fileList || []).filter((f) =>
-      /^image\//i.test(f.type) || /\.(jpe?g|png|webp|avif|gif|bmp|ico|svg)$/i.test(f.name)
-    );
-    if (!arr.length) { showToast('Επίλεξε έγκυρες εικόνες (JPG, PNG, WebP, SVG, AVIF, GIF).'); return; }
+  async function loadLocalWebFiles(fileList) {
+    const all = Array.from(fileList || []);
+    if (!all.length) return;
+    const isWebNative = (f) => /^image\/(jpeg|png|webp|avif|gif|bmp|x-icon|svg\+xml)$/i.test(f.type) || /\.(jpe?g|png|webp|avif|gif|bmp|ico|svg)$/i.test(f.name);
+
+    // In Desktop Mode, send ANY Design / Affinity / Corel / CAD / 3D / RAW file directly to local C# 118-format decoder!
+    if (DESKTOP_MODE && SESSION_TOKEN && all.some((f) => !isWebNative(f))) {
+      try {
+        showToast(`Αποκωδικοποίηση ${all[0].name}…`, 1800);
+        let lastData = null;
+        for (const f of all) {
+          const buf = await f.arrayBuffer();
+          const resp = await fetch(`/api/open-upload?t=${encodeURIComponent(SESSION_TOKEN)}&name=${encodeURIComponent(f.name)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: buf
+          });
+          if (resp.ok) lastData = await resp.json();
+        }
+        if (lastData && lastData.items && lastData.items.length) {
+          applyDesktopList(lastData);
+          return;
+        }
+        showToast('Δεν βρέθηκε υποστηριζόμενη προεπισκόπηση σε αυτό το αρχείο.');
+        return;
+      } catch (_) {
+        showToast('Σφάλμα φόρτωσης αρχείου.');
+        return;
+      }
+    }
+
+    const arr = all.filter((f) => isWebNative(f) || /^image\//i.test(f.type));
+    if (!arr.length) { showToast('Επίλεξε υποστηριζόμενο αρχείο (Εικόνα, RAW, AI, EPS, PSD, InDesign, Affinity, Corel, CAD, 3D).'); return; }
     state.items.forEach((it) => { if (it.url && it.url.startsWith('blob:')) URL.revokeObjectURL(it.url); });
     state.items = arr.map((f, i) => ({
       i,

@@ -1,11 +1,12 @@
 ﻿# ============================================================================
 # NillyView Pro — Universal Windows 10/11 Installer (Zero Admin · Multi-PC)
 # created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/
-# Registers 62+ Image, Vector, Camera RAW & PSD formats in HKCU (100% portable)
+# Registers 144+ Image, Vector, Design, Affinity, Corel, CAD & 3D formats in HKCU (100% portable)
 # ============================================================================
 param(
     [switch]$Silent,
-    [switch]$OpenDefaultApps
+    [switch]$OpenDefaultApps,
+    [switch]$ForceRebuild
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,10 +14,11 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $exePath = Join-Path $root 'NillyViewPro.exe'
 $icoPath = Join-Path $root 'NillyViewPro.ico'
 $srcPath = Join-Path $root 'desktop\NillyViewPro.cs'
+$decPath = Join-Path $root 'desktop\DesignCadDecoders.cs'
 
 Write-Host ''
 Write-Host '  ============================================================' -ForegroundColor Cyan
-Write-Host '   NillyView Pro — Εγκατάσταση & Σύνδεση 62+ Image/RAW Formats' -ForegroundColor White
+Write-Host '   NillyView Pro — Εγκατάσταση & Σύνδεση 144+ Design/RAW/CAD/3D Formats' -ForegroundColor White
 Write-Host '   created by Nilly graphics (Sotiris Christos)' -ForegroundColor DarkGray
 Write-Host '   https://nillygraphics.com/' -ForegroundColor DarkGray
 Write-Host '  ============================================================' -ForegroundColor Cyan
@@ -26,17 +28,19 @@ Write-Host ''
 Get-ChildItem -Path $root -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
 
 # 2. Auto-compile NillyViewPro.exe on any Windows 10/11 PC if missing or older than source
-$needBuild = (-not (Test-Path $exePath)) -or ((Test-Path $srcPath) -and ((Get-Item $srcPath).LastWriteTimeUtc -gt (Get-Item $exePath).LastWriteTimeUtc))
+$needBuild = $ForceRebuild -or (-not (Test-Path $exePath)) -or ((Test-Path $srcPath) -and ((Get-Item $srcPath).LastWriteTimeUtc -gt (Get-Item $exePath).LastWriteTimeUtc)) -or ((Test-Path $decPath) -and ((Get-Item $decPath).LastWriteTimeUtc -gt (Get-Item $exePath).LastWriteTimeUtc))
 if ($needBuild) {
     $fxDir = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
     if (-not (Test-Path "$fxDir\csc.exe")) { $fxDir = 'C:\Windows\Microsoft.NET\Framework\v4.0.30319' }
     $csc = Join-Path $fxDir 'csc.exe'
     $wpf = Join-Path $fxDir 'WPF'
     if (-not (Test-Path $csc)) { throw 'Δεν βρέθηκε ο .NET Framework 4.x C# compiler (csc.exe).' }
-    Write-Host '  [1/3] Μεταγλώττιση NillyViewPro.exe (Native Windows 62-Format Host)...' -ForegroundColor Yellow
+    Write-Host '  [1/3] Μεταγλώττιση self-contained NillyViewPro.exe (144+ Formats: Design, Affinity, Corel, CAD & 3D)...' -ForegroundColor Yellow
     $cscArgs = @(
         '/nologo', '/target:winexe', '/optimize+', "/out:$exePath",
         '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
+        '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll',
+        "/r:$fxDir\System.Runtime.WindowsRuntime.dll",
         "/r:$wpf\PresentationCore.dll", "/r:$wpf\WindowsBase.dll", "/r:$fxDir\System.Xaml.dll"
     )
     if (Test-Path $icoPath) {
@@ -50,6 +54,7 @@ if ($needBuild) {
         }
     }
     $cscArgs += $srcPath
+    if (Test-Path $decPath) { $cscArgs += $decPath }
     & $csc @cscArgs
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exePath)) {
         throw "Αποτυχία μεταγλώττισης NillyViewPro.exe (exit $LASTEXITCODE)"
@@ -59,8 +64,8 @@ if ($needBuild) {
     Write-Host '  [1/3] NillyViewPro.exe έτοιμο.' -ForegroundColor Green
 }
 
-# 3. Register NillyView Pro for 62+ Image, Vector, RAW & Design formats in HKCU (Zero Admin!)
-Write-Host '  [2/3] Εγγραφή του NillyView Pro στα Windows για 62+ τύπους αρχείων...' -ForegroundColor Yellow
+# 3. Register NillyView Pro for 144+ Image, Vector, RAW, Design, CAD & 3D formats in HKCU (Zero Admin!)
+Write-Host '  [2/3] Εγγραφή του NillyView Pro στα Windows για 144+ τύπους αρχείων...' -ForegroundColor Yellow
 $iconRef = if (Test-Path $icoPath) { "$icoPath,0" } else { "$exePath,0" }
 $openCmd = "`"$exePath`" `"%1`""
 
@@ -84,16 +89,25 @@ Set-ItemProperty -Path "$appKey\shell\open\command" -Name '(Default)' -Value $op
 $capKey = 'HKCU:\Software\NillyGraphics\NillyViewPro\Capabilities'
 New-Item -Path "$capKey\FileAssociations" -Force | Out-Null
 Set-ItemProperty -Path $capKey -Name 'ApplicationName' -Value 'NillyView Pro'
-Set-ItemProperty -Path $capKey -Name 'ApplicationDescription' -Value 'Ultra-light Image, Camera RAW (38+), SVG & PSD Studio — created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/'
+Set-ItemProperty -Path $capKey -Name 'ApplicationDescription' -Value 'Ultra-light 144-format Image, Vector, RAW, Adobe, Affinity, Corel, AutoCAD & Fusion 3D Studio — created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/'
 
 $allExts = @(
     '.jpg','.jpeg','.jpe','.jfif','.png','.webp','.avif','.gif','.bmp','.dib','.ico','.svg','.svgz',
-    '.heic','.heif','.hif','.jxl','.tif','.tiff','.dds','.jxr','.wdp','.hdp',
+    '.heic','.heif','.hif','.jxl','.tif','.tiff','.dds','.jxr','.wdp','.hdp','.tga','.ppm','.pgm','.pbm','.hdr','.wmf','.emf',
     '.cr2','.cr3','.crw','.nef','.nrw','.arw','.sr2','.srf','.dng','.raf',
     '.orf','.ori','.rw2','.rwl','.pef','.ptx','.srw','.3fr','.fff','.iiq',
     '.x3f','.kdc','.dcr','.mrw','.mef','.mos','.erf','.raw','.ari','.bay',
     '.cap','.dcs','.drf','.eip','.k25','.pxn',
-    '.psd','.psb','.tga','.afdesign','.afphoto','.afpub'
+    '.ai','.ait','.eps','.epsf','.epsi','.ps','.pdf',
+    '.psd','.psb','.pdd','.psdt','.abr',
+    '.indd','.indt','.idml','.indl','.indb','.inx','.xd',
+    '.afdesign','.afphoto','.afpub','.af','.aftemplate','.afpackage','.afassets','.afbrushes','.afstyles',
+    '.cdr','.cdt','.cmx','.cpt','.ccx','.des','.pat',
+    '.dwg','.dwt','.dxf','.dwf','.dwfx','.dgn',
+    '.rvt','.rfa','.rte','.skp','.3dm','.pln','.pla','.gsm','.ifc',
+    '.f3d','.f3z','.stl','.obj','.ply','.3mf','.step','.stp','.iges','.igs',
+    '.sldprt','.sldasm','.slddrw','.ipt','.iam','.idw','.max','.c4d','.blend','.glb','.fbx',
+    '.kra','.ora','.sketch','.fig','.procreate','.xcf','.clip'
 )
 
 foreach ($ext in $allExts) {
@@ -128,7 +142,7 @@ foreach ($lnkPath in @(
     $sc = $wsh.CreateShortcut($lnkPath)
     $sc.TargetPath = $exePath
     $sc.WorkingDirectory = $root
-    $sc.Description = 'NillyView Pro — Image & RAW Studio | created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/'
+    $sc.Description = 'NillyView Pro — Design, Vector, RAW, CAD & 3D Studio | created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/'
     if (Test-Path $icoPath) { $sc.IconLocation = "$icoPath,0" }
     $sc.Save()
 }
