@@ -39,8 +39,8 @@ namespace NillyViewPro
         public static byte[] TryDecodeDesignOrCad(string filePath, string ext, int maxDim, out string mime, out string tier, out string metaNote)
         {
             byte[] res = TryDecodeDesignOrCadCore(filePath, ext, maxDim, out mime, out tier, out metaNote);
-            // Smoothly anti-alias small embedded previews inside vector formats (e.g. CorelDRAW 256px BMP) so zooming never shows blocky pixels!
-            if (res != null && res.Length > 0 && maxDim >= 1000 && IsVectorPreviewExt(ext))
+            // Smoothly anti-alias small embedded raster previews inside vector formats (e.g. CorelDRAW 256px BMP) so zooming never shows blocky pixels!
+            if (res != null && res.Length > 0 && maxDim >= 1000 && mime != "image/svg+xml" && IsVectorPreviewExt(ext))
             {
                 byte[] smoothed = SmoothTinyVectorPreviewToPng(res, 1400);
                 if (smoothed != null) { res = smoothed; mime = "image/png"; }
@@ -213,11 +213,11 @@ namespace NillyViewPro
                     return null;
                 }
 
-                // 8. AutoCAD DXF (.dxf) — Real 2D Vector CAD Renderer!
+                // 8. AutoCAD DXF (.dxf) — Real 2D Vector CAD Renderer (True Infinite-Zoom SVG for Full View!)
                 if (ext == ".dxf")
                 {
-                    byte[] dxf = TryDecodeDxf(filePath, maxDim, out metaNote);
-                    if (dxf != null && dxf.Length > 0) { tier = "AutoCAD-DXF"; mime = "image/png"; return dxf; }
+                    byte[] dxf = TryDecodeDxf(filePath, maxDim, out mime, out metaNote);
+                    if (dxf != null && dxf.Length > 0) { tier = "AutoCAD-DXF"; return dxf; }
                     return null;
                 }
 
@@ -490,6 +490,101 @@ namespace NillyViewPro
                     object opts = Activator.CreateInstance(renderOptsType);
                     renderOptsType.GetProperty("DestinationWidth").SetValue(opts, dstW, null);
                     renderOptsType.GetProperty("DestinationHeight").SetValue(opts, dstH, null);
+
+                    object ras = Activator.CreateInstance(rasType);
+                    try
+                    {
+                        MethodInfo renderMethod = null;
+                        foreach (MethodInfo m in page.GetType().GetMethods())
+                        {
+                            if (m.Name == "RenderToStreamAsync" && m.GetParameters().Length == 2) { renderMethod = m; break; }
+                        }
+                        if (renderMethod == null) return null;
+                        object rAct = renderMethod.Invoke(page, new object[] { ras, opts });
+                        AwaitWinRtAction(rAct);
+
+                        ulong rawSz = Convert.ToUInt64(rasType.GetProperty("Size").GetValue(ras, null));
+                        if (rawSz == 0 || rawSz > 32UL * 1024UL * 1024UL) return null;
+                        uint len = (uint)rawSz;
+
+                        rasType.GetMethod("Seek", new Type[] { typeof(ulong) }).Invoke(ras, new object[] { (ulong)0 });
+                        object inStream = rasType.GetMethod("GetInputStreamAt", new Type[] { typeof(ulong) }).Invoke(ras, new object[] { (ulong)0 });
+                        object dr = Activator.CreateInstance(dataReaderType, new object[] { inStream });
+                        try
+                        {
+                            object loadOp = dataReaderType.GetMethod("LoadAsync", new Type[] { typeof(uint) }).Invoke(dr, new object[] { len });
+                            AwaitWinRtOp(loadOp, typeof(uint));
+                            byte[] outBytes = new byte[len];
+                            dataReaderType.GetMethod("ReadBytes", new Type[] { typeof(byte[]) }).Invoke(dr, new object[] { outBytes });
+                            return outBytes;
+                        }
+                        finally { IDisposable d = dr as IDisposable; if (d != null) d.Dispose(); }
+                    }
+                    finally { IDisposable d = ras as IDisposable; if (d != null) d.Dispose(); }
+                }
+                finally { IDisposable d = page as IDisposable; if (d != null) d.Dispose(); }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        // High-DPI Direct2D viewport tile renderer for infinite-resolution .ai / .ait / .pdf zoom!
+        public static byte[] TryDecodeWinRtPdfTile(string filePath, double sx, double sy, double sw, double sh, int dstW, int dstH)
+        {
+            try
+            {
+                if (!HasPdfHeader(filePath)) return null;
+                if (sw <= 0.0001 || sh <= 0.0001) return null;
+                sx = Math.Max(0.0, Math.Min(0.9999, sx));
+                sy = Math.Max(0.0, Math.Min(0.9999, sy));
+                sw = Math.Max(0.0001, Math.Min(1.0 - sx, sw));
+                sh = Math.Max(0.0001, Math.Min(1.0 - sy, sh));
+                uint wPx = (uint)Math.Max(32, Math.Min(3200, dstW));
+                uint hPx = (uint)Math.Max(32, Math.Min(3200, dstH));
+
+                Type storageFileType = Type.GetType("Windows.Storage.StorageFile, Windows.Storage, ContentType=WindowsRuntime");
+                Type pdfDocType = Type.GetType("Windows.Data.Pdf.PdfDocument, Windows.Data.Pdf, ContentType=WindowsRuntime");
+                Type renderOptsType = Type.GetType("Windows.Data.Pdf.PdfPageRenderOptions, Windows.Data.Pdf, ContentType=WindowsRuntime");
+                Type rasType = Type.GetType("Windows.Storage.Streams.InMemoryRandomAccessStream, Windows.Storage.Streams, ContentType=WindowsRuntime");
+                Type dataReaderType = Type.GetType("Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType=WindowsRuntime");
+                if (storageFileType == null || pdfDocType == null || renderOptsType == null || rasType == null || dataReaderType == null)
+                    return null;
+
+                object sfOp = storageFileType.GetMethod("GetFileFromPathAsync", new Type[] { typeof(string) }).Invoke(null, new object[] { Path.GetFullPath(filePath) });
+                object sf = AwaitWinRtOp(sfOp, storageFileType);
+                if (sf == null) return null;
+
+                MethodInfo loadMethod = null;
+                foreach (MethodInfo m in pdfDocType.GetMethods(BindingFlags.Public | BindingFlags.Static))
+                {
+                    if (m.Name == "LoadFromFileAsync" && m.GetParameters().Length == 1) { loadMethod = m; break; }
+                }
+                if (loadMethod == null) return null;
+                object docOp = loadMethod.Invoke(null, new object[] { sf });
+                object doc = AwaitWinRtOp(docOp, pdfDocType);
+                if (doc == null) return null;
+
+                uint pageCount = Convert.ToUInt32(pdfDocType.GetProperty("PageCount").GetValue(doc, null));
+                if (pageCount == 0) return null;
+
+                object page = pdfDocType.GetMethod("GetPage", new Type[] { typeof(uint) }).Invoke(doc, new object[] { (uint)0 });
+                if (page == null) return null;
+                try
+                {
+                    object szObj = page.GetType().GetProperty("Size").GetValue(page, null);
+                    double pw = Convert.ToDouble(szObj.GetType().GetProperty("Width").GetValue(szObj, null));
+                    double ph = Convert.ToDouble(szObj.GetType().GetProperty("Height").GetValue(szObj, null));
+                    if (pw <= 1 || ph <= 1) return null;
+
+                    object opts = Activator.CreateInstance(renderOptsType);
+                    PropertyInfo srcRectProp = renderOptsType.GetProperty("SourceRect");
+                    if (srcRectProp == null) return null;
+                    object srcRect = Activator.CreateInstance(srcRectProp.PropertyType, new object[] { sx * pw, sy * ph, sw * pw, sh * ph });
+                    srcRectProp.SetValue(opts, srcRect, null);
+                    renderOptsType.GetProperty("DestinationWidth").SetValue(opts, wPx, null);
+                    renderOptsType.GetProperty("DestinationHeight").SetValue(opts, hPx, null);
 
                     object ras = Activator.CreateInstance(rasType);
                     try
@@ -1408,8 +1503,9 @@ namespace NillyViewPro
         private struct DxfArc { public double Cx, Cy, R, StartDeg, EndDeg; public int Aci; }
         private struct DxfTxt { public double X, Y, H; public string Text; public int Aci; }
 
-        private static byte[] TryDecodeDxf(string filePath, int maxDim, out string metaNote)
+        private static byte[] TryDecodeDxf(string filePath, int maxDim, out string mime, out string metaNote)
         {
+            mime = "image/png";
             metaNote = "AutoCAD DXF";
             try
             {
@@ -1599,6 +1695,74 @@ namespace NillyViewPro
                 double sc = Math.Min((targetW - pad * 2) / dw, (targetH - pad * 2) / dh);
                 double ox = (targetW - dw * sc) * 0.5 - minX * sc;
                 double oy = (targetH - dh * sc) * 0.5;
+
+                // For full view (maxDim > 420), emit TRUE INFINITE-ZOOM VECTOR SVG (zero pixels at any zoom!)
+                if (maxDim > 420 && (segs.Count + arcs.Count) <= 120000)
+                {
+                    mime = "image/svg+xml";
+                    StringBuilder sb = new StringBuilder(Math.Min(4 * 1024 * 1024, (segs.Count + arcs.Count) * 72 + 1024));
+                    CultureInfo inv = CultureInfo.InvariantCulture;
+                    sb.AppendFormat(inv, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{0}\" height=\"{1}\" viewBox=\"0 0 {0} {1}\">", targetW, targetH);
+                    sb.AppendFormat(inv, "<rect width=\"{0}\" height=\"{1}\" fill=\"#13151A\"/>", targetW, targetH);
+                    sb.Append("<g stroke=\"rgba(255,255,255,0.06)\" stroke-width=\"1\" vector-effect=\"non-scaling-stroke\">");
+                    for (int gx = 60; gx < targetW; gx += 60)
+                        sb.AppendFormat(inv, "<line x1=\"{0}\" y1=\"0\" x2=\"{0}\" y2=\"{1}\"/>", gx, targetH);
+                    for (int gy = 60; gy < targetH; gy += 60)
+                        sb.AppendFormat(inv, "<line x1=\"0\" y1=\"{0}\" x2=\"{1}\" y2=\"{0}\"/>", gy, targetW);
+                    sb.Append("</g>");
+
+                    // Group segments by ACI color for ultra-compact, razor-sharp SVG paths
+                    Dictionary<int, StringBuilder> colorPaths = new Dictionary<int, StringBuilder>();
+                    foreach (DxfSeg s in segs)
+                    {
+                        StringBuilder psb;
+                        if (!colorPaths.TryGetValue(s.Aci, out psb))
+                        {
+                            psb = new StringBuilder();
+                            colorPaths[s.Aci] = psb;
+                        }
+                        double px1 = s.X1 * sc + ox, py1 = targetH - oy - (s.Y1 - minY) * sc;
+                        double px2 = s.X2 * sc + ox, py2 = targetH - oy - (s.Y2 - minY) * sc;
+                        psb.AppendFormat(inv, "M{0:0.##} {1:0.##}L{2:0.##} {3:0.##}", px1, py1, px2, py2);
+                    }
+                    foreach (KeyValuePair<int, StringBuilder> kv in colorPaths)
+                    {
+                        System.Drawing.Color c = AciToColor(kv.Key);
+                        sb.AppendFormat(inv, "<path d=\"{0}\" fill=\"none\" stroke=\"#{1:X2}{2:X2}{3:X2}\" stroke-width=\"1.4\" stroke-linecap=\"round\" vector-effect=\"non-scaling-stroke\"/>", kv.Value.ToString(), c.R, c.G, c.B);
+                    }
+                    foreach (DxfArc a in arcs)
+                    {
+                        double rr = a.R * sc;
+                        if (rr < 0.25) continue;
+                        double cx = a.Cx * sc + ox, cy = targetH - oy - (a.Cy - minY) * sc;
+                        System.Drawing.Color c = AciToColor(a.Aci);
+                        if (Math.Abs(a.EndDeg - a.StartDeg) >= 359.5)
+                        {
+                            sb.AppendFormat(inv, "<circle cx=\"{0:0.##}\" cy=\"{1:0.##}\" r=\"{2:0.##}\" fill=\"none\" stroke=\"#{3:X2}{4:X2}{5:X2}\" stroke-width=\"1.4\" vector-effect=\"non-scaling-stroke\"/>", cx, cy, rr, c.R, c.G, c.B);
+                        }
+                        else
+                        {
+                            double sweep = a.EndDeg - a.StartDeg;
+                            while (sweep <= 0) sweep += 360.0;
+                            double rad1 = a.StartDeg * Math.PI / 180.0;
+                            double rad2 = (a.StartDeg + sweep) * Math.PI / 180.0;
+                            double ax1 = cx + rr * Math.Cos(rad1), ay1 = cy - rr * Math.Sin(rad1);
+                            double ax2 = cx + rr * Math.Cos(rad2), ay2 = cy - rr * Math.Sin(rad2);
+                            int largeArc = sweep > 180.0 ? 1 : 0;
+                            sb.AppendFormat(inv, "<path d=\"M{0:0.##} {1:0.##}A{2:0.##} {2:0.##} 0 {3} 0 {4:0.##} {5:0.##}\" fill=\"none\" stroke=\"#{6:X2}{7:X2}{8:X2}\" stroke-width=\"1.4\" stroke-linecap=\"round\" vector-effect=\"non-scaling-stroke\"/>", ax1, ay1, rr, largeArc, ax2, ay2, c.R, c.G, c.B);
+                        }
+                    }
+                    foreach (DxfTxt t in txts)
+                    {
+                        double fsz = Math.Max(8.0, Math.Min(42.0, t.H * sc * 0.9));
+                        double tx = t.X * sc + ox, ty = targetH - oy - (t.Y - minY) * sc;
+                        System.Drawing.Color c = AciToColor(t.Aci);
+                        string esc = t.Text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+                        sb.AppendFormat(inv, "<text x=\"{0:0.##}\" y=\"{1:0.##}\" fill=\"#{2:X2}{3:X2}{4:X2}\" font-family=\"Segoe UI,sans-serif\" font-size=\"{5:0.##}\">{6}</text>", tx, ty, c.R, c.G, c.B, fsz, esc);
+                    }
+                    sb.Append("</svg>");
+                    return Encoding.UTF8.GetBytes(sb.ToString());
+                }
 
                 using (Bitmap bmp = new Bitmap(targetW, targetH, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
                 using (Graphics g = Graphics.FromImage(bmp))

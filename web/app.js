@@ -27,9 +27,18 @@
     // Active editable bitmap buffer (offscreen canvas holds current committed image!)
     baseCanvas: document.createElement('canvas'),
     origCanvas: document.createElement('canvas'), // pristine loaded image for Reset
-    undoStack: [],       // ImageData / offscreen snapshots (up to 20)
+    undoStack: [],       // { canvas, vecMatrix, hasRasterEdits } (up to 18)
     redoStack: [],
     hasEdits: false,
+    hasRasterEdits: false,
+
+    // True Infinite-Resolution Vector Camera (Shadow DOM SVG + Direct2D AI/PDF Zoom Tiles)
+    vecSvg: null,        // { svgEl, gEl, vbX, vbY, vbW, vbH }
+    vecMatrix: [1, 0, 0, 1], // [m11, m12, m21, m22] for lossless vector rotate/flip
+    tileTimer: null,
+    tileAbort: null,
+    tileBlobUrl: null,
+    tileSeq: 0,
 
     // Live color adjustments (non-destructive until export/commit!)
     adj: { bright: 100, contrast: 100, sat: 100, gray: false },
@@ -150,6 +159,8 @@
     stageWrap: $('stageWrap'),
     imgStage: $('imgStage'),
     viewCanvas: $('viewCanvas'),
+    vectorCameraHost: $('vectorCameraHost'),
+    vectorTileImg: $('vectorTileImg'),
     overlayCanvas: $('overlayCanvas'),
     loadingBadge: $('loadingBadge'),
 
@@ -276,11 +287,21 @@
     return c;
   }
 
-  function pushUndoSnapshot() {
-    state.undoStack.push(cloneCanvas(state.baseCanvas));
-    if (state.undoStack.length > 18) state.undoStack.shift();
+  function pushUndoSnapshot(isRasterEdit = true) {
+    if (!state.origCanvas.width && state.baseCanvas.width) {
+      state.origCanvas.width = state.baseCanvas.width;
+      state.origCanvas.height = state.baseCanvas.height;
+      state.origCanvas.getContext('2d').drawImage(state.baseCanvas, 0, 0);
+    }
+    state.undoStack.push({
+      canvas: cloneCanvas(state.baseCanvas),
+      vecMatrix: state.vecMatrix.slice(),
+      hasRasterEdits: state.hasRasterEdits
+    });
+    if (state.undoStack.length > 14) state.undoStack.shift();
     state.redoStack = [];
     state.hasEdits = true;
+    if (isRasterEdit) state.hasRasterEdits = true;
     updateUndoUI();
   }
 
@@ -320,11 +341,13 @@
     let designInfo = '';
     try { designInfo = rawInfo ? decodeURIComponent(rawInfo) : ''; } catch (_) { designInfo = rawInfo; }
     const blob = await resp.blob();
+    const mime = (resp.headers.get('Content-Type') || blob.type || '').toLowerCase();
+    const svgText = mime.includes('image/svg') ? await blob.text() : null;
     const blobUrl = URL.createObjectURL(blob);
-    const entry = { blobUrl, tier, designInfo };
+    const entry = { blobUrl, tier, designInfo, mime, svgText };
     state.prefetchMap.set(idx, entry);
-    // Keep prefetch cache tiny (only last 4 images) so RAM stays ultra-lean!
-    if (state.prefetchMap.size > 5) {
+    // Keep prefetch cache ultra-lean (only current + prev + next) so RAM stays minimal!
+    if (state.prefetchMap.size > 3) {
       const firstKey = state.prefetchMap.keys().next().value;
       if (firstKey !== idx) {
         URL.revokeObjectURL(state.prefetchMap.get(firstKey).blobUrl);
@@ -332,6 +355,229 @@
       }
     }
     return entry;
+  }
+
+  // ==========================================================================
+  // TRUE INFINITE-RESOLUTION VECTOR ENGINE (Shadow DOM SVG + AI/PDF Direct2D Tiles)
+  // ==========================================================================
+  let vectorShadowRoot = null;
+
+  function parseSvgLength(raw) {
+    if (!raw) return 0;
+    const s = String(raw).trim();
+    if (!s || s.endsWith('%')) return 0;
+    const m = s.match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*([a-z]*)$/i);
+    if (!m) return 0;
+    const n = parseFloat(m[1]);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    const u = (m[2] || 'px').toLowerCase();
+    if (u === 'pt') return n * (96 / 72);
+    if (u === 'mm') return n * (96 / 25.4);
+    if (u === 'cm') return n * (96 / 2.54);
+    if (u === 'in') return n * 96;
+    if (u === 'pc') return n * 16;
+    return n;
+  }
+
+  function sanitizeSvgNode(root) {
+    const blocked = root.querySelectorAll('script, iframe, object, embed, foreignObject');
+    blocked.forEach((n) => n.remove());
+    const all = [root, ...root.querySelectorAll('*')];
+    for (let i = 0; i < all.length; i++) {
+      const node = all[i];
+      const attrs = Array.from(node.attributes || []);
+      for (let j = 0; j < attrs.length; j++) {
+        const name = attrs[j].name.toLowerCase();
+        const val = String(attrs[j].value || '').trim().toLowerCase();
+        if (name.startsWith('on')) {
+          node.removeAttribute(attrs[j].name);
+        } else if ((name === 'href' || name === 'xlink:href') && val.startsWith('javascript:')) {
+          node.removeAttribute(attrs[j].name);
+        }
+      }
+    }
+  }
+
+  function clearLiveVectorLayers() {
+    state.vecSvg = null;
+    if (vectorShadowRoot) vectorShadowRoot.replaceChildren();
+    if (el.vectorCameraHost) el.vectorCameraHost.hidden = true;
+    if (el.viewCanvas) el.viewCanvas.classList.remove('vec-hidden');
+    clearVectorTile();
+  }
+
+  function clearVectorTile() {
+    if (state.tileTimer) { clearTimeout(state.tileTimer); state.tileTimer = null; }
+    if (state.tileAbort) { try { state.tileAbort.abort(); } catch (_) {} state.tileAbort = null; }
+    if (state.tileBlobUrl) { URL.revokeObjectURL(state.tileBlobUrl); state.tileBlobUrl = null; }
+    if (el.vectorTileImg) {
+      el.vectorTileImg.hidden = true;
+      el.vectorTileImg.removeAttribute('src');
+    }
+  }
+
+  function mountLiveSvgVector(svgText) {
+    try {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(svgText, 'image/svg+xml');
+      if (doc.querySelector('parsererror')) return null;
+      const srcSvg = doc.documentElement;
+      if (!srcSvg || srcSvg.localName.toLowerCase() !== 'svg') return null;
+
+      sanitizeSvgNode(srcSvg);
+
+      let vbX = 0, vbY = 0, vbW = 0, vbH = 0;
+      const vbAttr = srcSvg.getAttribute('viewBox');
+      if (vbAttr) {
+        const parts = vbAttr.trim().split(/[\s,]+/).map(Number);
+        if (parts.length === 4 && parts.every(Number.isFinite) && parts[2] > 0 && parts[3] > 0) {
+          [vbX, vbY, vbW, vbH] = parts;
+        }
+      }
+      if (vbW <= 0 || vbH <= 0) {
+        const pw = parseSvgLength(srcSvg.getAttribute('width'));
+        const ph = parseSvgLength(srcSvg.getAttribute('height'));
+        vbX = 0; vbY = 0;
+        vbW = pw > 0 ? pw : 1000;
+        vbH = ph > 0 ? ph : 1000;
+      }
+
+      // Build lightweight 1024px raster backup (only ~4 MB vs 24 MB!) for Histogram/Eyedropper; live Shadow DOM SVG renders at infinite DPI!
+      const targetMax = 1024;
+      const rScale = targetMax / Math.max(vbW, vbH, 1e-6);
+      const natW = Math.max(64, Math.round(vbW * rScale));
+      const natH = Math.max(64, Math.round(vbH * rScale));
+
+      const rasterClone = srcSvg.cloneNode(true);
+      rasterClone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      rasterClone.setAttribute('viewBox', `${vbX} ${vbY} ${vbW} ${vbH}`);
+      rasterClone.setAttribute('width', String(natW));
+      rasterClone.setAttribute('height', String(natH));
+      rasterClone.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      const rasterXml = new XMLSerializer().serializeToString(rasterClone);
+
+      // Prepare live infinite-zoom vector SVG inside isolated Shadow DOM (zero CSS/ID leaks!)
+      const liveSvg = document.importNode(srcSvg, true);
+      liveSvg.setAttribute('viewBox', `${vbX} ${vbY} ${vbW} ${vbH}`);
+      liveSvg.setAttribute('width', '100%');
+      liveSvg.setAttribute('height', '100%');
+      liveSvg.setAttribute('preserveAspectRatio', 'none');
+      liveSvg.style.width = '100%';
+      liveSvg.style.height = '100%';
+      liveSvg.style.display = 'block';
+
+      const gWrap = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      const keepDirect = new Set(['defs', 'style', 'title', 'desc', 'metadata']);
+      const children = Array.from(liveSvg.childNodes);
+      for (let i = 0; i < children.length; i++) {
+        const ch = children[i];
+        if (ch.nodeType === 1 && keepDirect.has(ch.localName.toLowerCase())) continue;
+        gWrap.appendChild(ch);
+      }
+      liveSvg.appendChild(gWrap);
+
+      if (!vectorShadowRoot && el.vectorCameraHost) {
+        vectorShadowRoot = el.vectorCameraHost.attachShadow({ mode: 'open' });
+      }
+      if (vectorShadowRoot) {
+        const styleTag = document.createElement('style');
+        styleTag.textContent = ':host{display:block;overflow:hidden;pointer-events:none;}svg{display:block;width:100%;height:100%;}';
+        vectorShadowRoot.replaceChildren(styleTag, liveSvg);
+      }
+
+      state.vecSvg = { svgEl: liveSvg, gEl: gWrap, vbX, vbY, vbW, vbH };
+      return { natW, natH, rasterXml };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function computeVisibleStageSlice(dispW, dispH) {
+    const vpW = Math.max(1, el.deskViewport.clientWidth);
+    const vpH = Math.max(1, el.deskViewport.clientHeight);
+    const stageLeft = (vpW - dispW) / 2 + Math.round(state.panX);
+    const stageTop = (vpH - dispH) / 2 + Math.round(state.panY);
+    const visL = clamp(Math.floor(-stageLeft), 0, dispW);
+    const visT = clamp(Math.floor(-stageTop), 0, dispH);
+    const visR = clamp(Math.ceil(vpW - stageLeft), 0, dispW);
+    const visB = clamp(Math.ceil(vpH - stageTop), 0, dispH);
+    return { visL, visT, visW: Math.max(0, visR - visL), visH: Math.max(0, visB - visT) };
+  }
+
+  function updateLiveVectorCamera(dispW, dispH) {
+    const v = state.vecSvg;
+    if (!v || !el.vectorCameraHost) return;
+    const { visL, visT, visW, visH } = computeVisibleStageSlice(dispW, dispH);
+    if (visW < 1 || visH < 1) {
+      el.vectorCameraHost.hidden = true;
+      return;
+    }
+    const [m11, m12, m21, m22] = state.vecMatrix;
+    const outW = Math.abs(m11) * v.vbW + Math.abs(m12) * v.vbH;
+    const outH = Math.abs(m21) * v.vbW + Math.abs(m22) * v.vbH;
+    const cx = v.vbX + v.vbW / 2;
+    const cy = v.vbY + v.vbH / 2;
+    v.gEl.setAttribute('transform', `translate(${outW / 2} ${outH / 2}) matrix(${m11} ${m21} ${m12} ${m22} 0 0) translate(${-cx} ${-cy})`);
+
+    const sliceX = (visL / dispW) * outW;
+    const sliceY = (visT / dispH) * outH;
+    const sliceW = (visW / dispW) * outW;
+    const sliceH = (visH / dispH) * outH;
+    v.svgEl.setAttribute('viewBox', `${sliceX} ${sliceY} ${sliceW} ${sliceH}`);
+    v.svgEl.style.filter = getFilterString();
+
+    el.vectorCameraHost.style.left = visL + 'px';
+    el.vectorCameraHost.style.top = visT + 'px';
+    el.vectorCameraHost.style.width = visW + 'px';
+    el.vectorCameraHost.style.height = visH + 'px';
+    el.vectorCameraHost.hidden = false;
+    el.viewCanvas.classList.add('vec-hidden');
+  }
+
+  function scheduleAiPdfVectorTile(dispW, dispH) {
+    const item = state.items[state.currentIdx];
+    const canTile = !!(
+      DESKTOP_MODE && SESSION_TOKEN && item && !item.url && !state.hasEdits &&
+      (state.decodeTier === 'AI-Vector' || state.decodeTier === 'PDF-Vector')
+    );
+    const zoomedPastNative = dispW > state.baseCanvas.width * 1.05 || dispH > state.baseCanvas.height * 1.05;
+    if (!canTile || !zoomedPastNative) {
+      clearVectorTile();
+      return;
+    }
+    if (el.vectorTileImg) el.vectorTileImg.hidden = true;
+    if (state.tileTimer) clearTimeout(state.tileTimer);
+    const reqIdx = state.currentIdx;
+    const seq = ++state.tileSeq;
+    state.tileTimer = setTimeout(async () => {
+      state.tileTimer = null;
+      if (seq !== state.tileSeq || state.currentIdx !== reqIdx || state.hasEdits) return;
+      const { visL, visT, visW, visH } = computeVisibleStageSlice(dispW, dispH);
+      if (visW < 8 || visH < 8) return;
+      const sx = visL / dispW, sy = visT / dispH, sw = visW / dispW, sh = visH / dispH;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dw = Math.max(64, Math.min(3200, Math.round(visW * dpr)));
+      const dh = Math.max(64, Math.min(3200, Math.round(visH * dpr)));
+      if (state.tileAbort) { try { state.tileAbort.abort(); } catch (_) {} }
+      const ac = new AbortController();
+      state.tileAbort = ac;
+      try {
+        const url = `/api/tile?t=${encodeURIComponent(SESSION_TOKEN)}&i=${reqIdx}&sx=${sx.toFixed(6)}&sy=${sy.toFixed(6)}&sw=${sw.toFixed(6)}&sh=${sh.toFixed(6)}&dw=${dw}&dh=${dh}`;
+        const resp = await fetch(url, { signal: ac.signal });
+        if (!resp.ok || resp.status === 204) return;
+        const blob = await resp.blob();
+        if (seq !== state.tileSeq || state.currentIdx !== reqIdx || state.hasEdits) return;
+        if (state.tileBlobUrl) URL.revokeObjectURL(state.tileBlobUrl);
+        state.tileBlobUrl = URL.createObjectURL(blob);
+        el.vectorTileImg.src = state.tileBlobUrl;
+        el.vectorTileImg.style.left = visL + 'px';
+        el.vectorTileImg.style.top = visT + 'px';
+        el.vectorTileImg.style.width = visW + 'px';
+        el.vectorTileImg.style.height = visH + 'px';
+        el.vectorTileImg.style.filter = getFilterString();
+        el.vectorTileImg.hidden = false;
+      } catch (_) {}
+    }, 90);
   }
 
   function prefetchNeighbor(idx) {
@@ -363,12 +609,15 @@
     el.imgFileName.title = item.name;
     document.title = `${item.name} — NillyView Pro`;
 
-    // Reset per-image edit buffer
+    // Reset per-image edit buffer & live vector layers
     state.undoStack = [];
     state.redoStack = [];
     state.hasEdits = false;
+    state.hasRasterEdits = false;
+    state.vecMatrix = [1, 0, 0, 1];
     state.cropRect = null;
     state.adj = { bright: 100, contrast: 100, sat: 100, gray: false };
+    clearLiveVectorLayers();
     syncAdjustSliders();
     updateUndoUI();
 
@@ -377,23 +626,40 @@
 
     try {
       let srcUrl = item.url;
+      let svgText = null;
       state.decodeTier = 'Web';
       state.designInfo = '';
       if (DESKTOP_MODE && SESSION_TOKEN && !item.url) {
         const fetched = await fetchDesktopImageUrl(idx);
         srcUrl = fetched.blobUrl;
+        svgText = fetched.svgText || null;
         state.decodeTier = fetched.tier;
         state.designInfo = fetched.designInfo || '';
+      } else if (item.file && /^SVG$/i.test(item.ext)) {
+        try { svgText = await item.file.text(); } catch (_) {}
       }
 
-      const img = await loadImgElement(srcUrl);
-      let natW = img.naturalWidth || 1200;
-      let natH = img.naturalHeight || 900;
-      // For crisp infinite-resolution SVG/SVGZ vectors, render at 2400px instead of small intrinsic CSS size!
-      if (/^SVGZ?$/i.test(item.ext) && Math.max(natW, natH) < 2400) {
-        const sc = 2400 / Math.max(natW, natH, 1);
-        natW = Math.max(64, Math.round(natW * sc));
-        natH = Math.max(64, Math.round(natH * sc));
+      let natW = 1200, natH = 900;
+      let tempRasterBlobUrl = null;
+      if (svgText) {
+        const mounted = mountLiveSvgVector(svgText);
+        if (mounted) {
+          natW = mounted.natW;
+          natH = mounted.natH;
+          tempRasterBlobUrl = URL.createObjectURL(new Blob([mounted.rasterXml], { type: 'image/svg+xml' }));
+        }
+      }
+
+      let img = null;
+      try {
+        img = await loadImgElement(tempRasterBlobUrl || srcUrl);
+      } finally {
+        if (tempRasterBlobUrl) URL.revokeObjectURL(tempRasterBlobUrl);
+      }
+
+      if (!state.vecSvg) {
+        natW = img.naturalWidth || 1200;
+        natH = img.naturalHeight || 900;
       }
 
       state.baseCanvas.width = natW;
@@ -404,9 +670,9 @@
       bctx.clearRect(0, 0, natW, natH);
       bctx.drawImage(img, 0, 0, natW, natH);
 
-      state.origCanvas.width = natW;
-      state.origCanvas.height = natH;
-      state.origCanvas.getContext('2d').drawImage(state.baseCanvas, 0, 0);
+      // Lazily allocate origCanvas only on first edit (saves 24-48 MB RAM while viewing!)
+      state.origCanvas.width = 0;
+      state.origCanvas.height = 0;
 
       // Auto-enable checkerboard backdrop for transparent SVG/PNG/ICO if user is on default dark? Keep user choice, or show crisp canvas!
       state.fitMode = true;
@@ -484,16 +750,34 @@
     const w = state.baseCanvas.width, h = state.baseCanvas.height;
     if (!w || !h) return;
 
-    el.viewCanvas.width = w;
-    el.viewCanvas.height = h;
-    el.overlayCanvas.width = w;
-    el.overlayCanvas.height = h;
+    const useLiveSvg = !!(state.vecSvg && !state.hasRasterEdits);
+    if (useLiveSvg) {
+      // Zero GPU canvas RAM while Shadow DOM infinite-zoom SVG is active!
+      if (el.viewCanvas.width !== 1 || el.viewCanvas.height !== 1) {
+        el.viewCanvas.width = 1;
+        el.viewCanvas.height = 1;
+      }
+    } else {
+      el.viewCanvas.width = w;
+      el.viewCanvas.height = h;
+      const ctx = el.viewCanvas.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+      ctx.filter = getFilterString();
+      ctx.drawImage(state.baseCanvas, 0, 0);
+      ctx.filter = 'none';
+    }
 
-    const ctx = el.viewCanvas.getContext('2d');
-    ctx.clearRect(0, 0, w, h);
-    ctx.filter = getFilterString();
-    ctx.drawImage(state.baseCanvas, 0, 0);
-    ctx.filter = 'none';
+    // Allocate overlayCanvas pixels ONLY when editing/drawing (4 bytes while viewing instead of 24-48 MB!)
+    const needOverlay = !!(state.editOpen || state.tool !== 'pan' || state.draftShape);
+    if (needOverlay) {
+      if (el.overlayCanvas.width !== w || el.overlayCanvas.height !== h) {
+        el.overlayCanvas.width = w;
+        el.overlayCanvas.height = h;
+      }
+    } else if (el.overlayCanvas.width !== 1 || el.overlayCanvas.height !== 1) {
+      el.overlayCanvas.width = 1;
+      el.overlayCanvas.height = 1;
+    }
 
     if (state.fitMode || recalcFit) {
       const pad = window.innerWidth <= 820 ? 18 : 44;
@@ -524,6 +808,15 @@
     el.viewCanvas.style.height = dispH + 'px';
     el.imgStage.style.transform = `translate(${Math.round(state.panX)}px, ${Math.round(state.panY)}px)`;
     const curItem = state.items[state.currentIdx];
+    const useLiveSvg = !!(state.vecSvg && !state.hasRasterEdits);
+    if (useLiveSvg) {
+      clearVectorTile();
+      updateLiveVectorCamera(dispW, dispH);
+    } else {
+      if (el.vectorCameraHost) el.vectorCameraHost.hidden = true;
+      el.viewCanvas.classList.remove('vec-hidden');
+      scheduleAiPdfVectorTile(dispW, dispH);
+    }
     el.viewCanvas.classList.toggle('pixelated', !isVectorItem(curItem) && state.zoom >= 2.5);
     el.lblZoom.textContent = state.fitMode ? 'Fit' : Math.round(state.zoom * 100) + '%';
   }
@@ -533,7 +826,9 @@
     if (fit) {
       renderStage(true);
     } else {
-      state.zoom = clamp(newZoom, 0.08, 12.0);
+      const curItem = state.items[state.currentIdx];
+      const maxZoom = isVectorItem(curItem) ? 32.0 : 12.0;
+      state.zoom = clamp(newZoom, 0.08, maxZoom);
       applyStageTransform();
     }
   }
@@ -726,7 +1021,13 @@
   function transformImage(kind) {
     const w = state.baseCanvas.width, h = state.baseCanvas.height;
     if (!w || !h) return;
-    pushUndoSnapshot();
+    pushUndoSnapshot(false);
+    // Keep live SVG vector orientation 100% lossless via 2x2 orthogonal matrix multiplication!
+    const [a, b, c, d] = state.vecMatrix;
+    if (kind === 'rotR') state.vecMatrix = [-c, -d, a, b];
+    else if (kind === 'rotL') state.vecMatrix = [c, d, -a, -b];
+    else if (kind === 'flipH') state.vecMatrix = [-a, -b, c, d];
+    else if (kind === 'flipV') state.vecMatrix = [a, b, -c, -d];
     const tmp = document.createElement('canvas');
     const rot90 = kind === 'rotR' || kind === 'rotL';
     tmp.width = rot90 ? h : w;
@@ -855,16 +1156,20 @@
 
   function getImagePoint(e) {
     const r = el.overlayCanvas.getBoundingClientRect();
+    const bw = state.baseCanvas.width || 1, bh = state.baseCanvas.height || 1;
     return {
-      x: clamp(((e.clientX - r.left) / r.width) * el.overlayCanvas.width, 0, el.overlayCanvas.width),
-      y: clamp(((e.clientY - r.top) / r.height) * el.overlayCanvas.height, 0, el.overlayCanvas.height)
+      x: clamp(((e.clientX - r.left) / r.width) * bw, 0, bw),
+      y: clamp(((e.clientY - r.top) / r.height) * bh, 0, bh)
     };
   }
 
   function samplePixelColor(pt) {
-    const px = clamp(Math.floor(pt.x), 0, el.viewCanvas.width - 1);
-    const py = clamp(Math.floor(pt.y), 0, el.viewCanvas.height - 1);
-    const d = el.viewCanvas.getContext('2d').getImageData(px, py, 1, 1).data;
+    const srcCv = (el.viewCanvas.width === state.baseCanvas.width && !el.viewCanvas.classList.contains('vec-hidden'))
+      ? el.viewCanvas
+      : state.baseCanvas;
+    const px = clamp(Math.floor(pt.x), 0, Math.max(0, srcCv.width - 1));
+    const py = clamp(Math.floor(pt.y), 0, Math.max(0, srcCv.height - 1));
+    const d = srcCv.getContext('2d').getImageData(px, py, 1, 1).data;
     const hex = rgbToHex(d[0], d[1], d[2]);
     const rgb = `rgb(${d[0]}, ${d[1]}, ${d[2]})`;
     const cmyk = `CMYK ${rgbToCmyk(d[0], d[1], d[2])}`;
@@ -877,11 +1182,17 @@
 
   function undo() {
     if (!state.undoStack.length) return;
-    state.redoStack.push(cloneCanvas(state.baseCanvas));
+    state.redoStack.push({
+      canvas: cloneCanvas(state.baseCanvas),
+      vecMatrix: state.vecMatrix.slice(),
+      hasRasterEdits: state.hasRasterEdits
+    });
     const prev = state.undoStack.pop();
-    state.baseCanvas.width = prev.width;
-    state.baseCanvas.height = prev.height;
-    state.baseCanvas.getContext('2d').drawImage(prev, 0, 0);
+    state.baseCanvas.width = prev.canvas.width;
+    state.baseCanvas.height = prev.canvas.height;
+    state.baseCanvas.getContext('2d').drawImage(prev.canvas, 0, 0);
+    state.vecMatrix = prev.vecMatrix.slice();
+    state.hasRasterEdits = !!prev.hasRasterEdits;
     renderStage(false);
     updateQuickSpecAndStatus();
     updateUndoUI();
@@ -889,22 +1200,32 @@
 
   function redo() {
     if (!state.redoStack.length) return;
-    state.undoStack.push(cloneCanvas(state.baseCanvas));
+    state.undoStack.push({
+      canvas: cloneCanvas(state.baseCanvas),
+      vecMatrix: state.vecMatrix.slice(),
+      hasRasterEdits: state.hasRasterEdits
+    });
     const next = state.redoStack.pop();
-    state.baseCanvas.width = next.width;
-    state.baseCanvas.height = next.height;
-    state.baseCanvas.getContext('2d').drawImage(next, 0, 0);
+    state.baseCanvas.width = next.canvas.width;
+    state.baseCanvas.height = next.canvas.height;
+    state.baseCanvas.getContext('2d').drawImage(next.canvas, 0, 0);
+    state.vecMatrix = next.vecMatrix.slice();
+    state.hasRasterEdits = !!next.hasRasterEdits;
     renderStage(false);
     updateQuickSpecAndStatus();
     updateUndoUI();
   }
 
   function resetAllEdits() {
-    if (!state.origCanvas.width) return;
-    pushUndoSnapshot();
-    state.baseCanvas.width = state.origCanvas.width;
-    state.baseCanvas.height = state.origCanvas.height;
-    state.baseCanvas.getContext('2d').drawImage(state.origCanvas, 0, 0);
+    if (state.origCanvas.width) {
+      pushUndoSnapshot(false);
+      state.baseCanvas.width = state.origCanvas.width;
+      state.baseCanvas.height = state.origCanvas.height;
+      state.baseCanvas.getContext('2d').drawImage(state.origCanvas, 0, 0);
+    }
+    state.vecMatrix = [1, 0, 0, 1];
+    state.hasRasterEdits = false;
+    state.hasEdits = false;
     state.adj = { bright: 100, contrast: 100, sat: 100, gray: false };
     syncAdjustSliders();
     renderStage(true);
@@ -1070,7 +1391,10 @@
   function updateExportMetaLabel() {
     const w = parseInt(el.inpExpW.value, 10) || state.baseCanvas.width;
     const h = parseInt(el.inpExpH.value, 10) || state.baseCanvas.height;
-    let txt = `Τρέχουσα ανάλυση: ${state.baseCanvas.width} × ${state.baseCanvas.height} px`;
+    const curItem = state.items[state.currentIdx];
+    let txt = isVectorItem(curItem)
+      ? `Vector · Έξοδος: ${w} × ${h} px`
+      : `Τρέχουσα ανάλυση: ${state.baseCanvas.width} × ${state.baseCanvas.height} px`;
     if (state.expFmt === 'pdf') {
       const lay = computePdfPageLayout(w, h, state.expPdfPage);
       txt += ` · PDF: ${Math.round(lay.mmW)} × ${Math.round(lay.mmH)} mm (${lay.label})`;
@@ -1178,7 +1502,30 @@
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.filter = getFilterString();
-    ctx.drawImage(state.baseCanvas, 0, 0, cv.width, cv.height);
+    let drewDirectSvg = false;
+    if (state.vecSvg && !state.hasRasterEdits) {
+      let tmpUrl = null;
+      try {
+        const v = state.vecSvg;
+        const [m11, m12, m21, m22] = state.vecMatrix;
+        const outW = Math.abs(m11) * v.vbW + Math.abs(m12) * v.vbH;
+        const outH = Math.abs(m21) * v.vbW + Math.abs(m22) * v.vbH;
+        const clone = v.svgEl.cloneNode(true);
+        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        clone.setAttribute('viewBox', `0 0 ${outW} ${outH}`);
+        clone.setAttribute('width', String(cv.width));
+        clone.setAttribute('height', String(cv.height));
+        clone.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+        clone.style.filter = '';
+        tmpUrl = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml' }));
+        const svgImg = await loadImgElement(tmpUrl);
+        ctx.drawImage(svgImg, 0, 0, cv.width, cv.height);
+        drewDirectSvg = true;
+      } catch (_) {} finally {
+        if (tmpUrl) URL.revokeObjectURL(tmpUrl);
+      }
+    }
+    if (!drewDirectSvg) ctx.drawImage(state.baseCanvas, 0, 0, cv.width, cv.height);
     ctx.filter = 'none';
 
     if (fmt === 'ico') {
@@ -1508,9 +1855,12 @@
 
     let rzTimer = null;
     window.addEventListener('resize', () => {
-      if (!state.baseCanvas.width || !state.fitMode) return;
+      if (!state.baseCanvas.width) return;
       clearTimeout(rzTimer);
-      rzTimer = setTimeout(() => renderStage(true), 100);
+      rzTimer = setTimeout(() => {
+        if (state.fitMode) renderStage(true);
+        else applyStageTransform();
+      }, 90);
     });
 
     // Toggles: Filmstrip, Edit Strip, Info Rail, Ariakit More Menu
@@ -1522,7 +1872,7 @@
       el.btnToggleFilmstrip.setAttribute('aria-pressed', open ? 'true' : 'false');
       $('app').classList.toggle('filmstrip-open', open);
       if (open) updateFilmstripActive();
-      if (state.fitMode) setTimeout(() => renderStage(true), 40);
+      setTimeout(() => (state.fitMode ? renderStage(true) : applyStageTransform()), 40);
     });
 
     el.btnToggleEdit.addEventListener('click', () => {
@@ -1535,7 +1885,8 @@
         el.adjustBar.hidden = true;
         setTool('pan');
       }
-      if (state.fitMode) setTimeout(() => renderStage(true), 40);
+      renderStage(false);
+      setTimeout(() => (state.fitMode ? renderStage(true) : applyStageTransform()), 40);
     });
 
     el.btnToggleInfo.addEventListener('click', () => {
@@ -1544,13 +1895,13 @@
       el.btnToggleInfo.classList.toggle('active', open);
       el.btnToggleInfo.setAttribute('aria-pressed', open ? 'true' : 'false');
       if (open) renderInfoPanel();
-      if (state.fitMode) setTimeout(() => renderStage(true), 40);
+      setTimeout(() => (state.fitMode ? renderStage(true) : applyStageTransform()), 40);
     });
     el.btnCloseInfo.addEventListener('click', () => {
       el.infoRail.hidden = true;
       el.btnToggleInfo.classList.remove('active');
       el.btnToggleInfo.setAttribute('aria-pressed', 'false');
-      if (state.fitMode) setTimeout(() => renderStage(true), 40);
+      setTimeout(() => (state.fitMode ? renderStage(true) : applyStageTransform()), 40);
     });
 
     const getMenuItems = () => Array.from(el.moreMenu.querySelectorAll('[role="menuitem"]:not([hidden])'));

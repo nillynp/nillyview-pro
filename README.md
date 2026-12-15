@@ -1,18 +1,18 @@
 # NillyView Pro — Universal 144-Format Design, Vector, RAW, CAD & 3D Studio
 
-> **Πανάλαφρος (~306 KB, 1 μόνο EXE!), minimal προβολέας για 144+ formats: Εικόνες, Camera RAW, Adobe (AI/EPS/PSD/PSB/InDesign), όλα τα Affinity, CorelDRAW, AutoCAD (DWG/DXF), Αρχιτεκτονικά/BIM, Fusion 360 & 3D CAD + Quick Editor.**
+> **Πανάλαφρος (~328 KB, 1 μόνο EXE!), minimal προβολέας για 144+ formats: Εικόνες, Camera RAW, Adobe (AI/EPS/PSD/PSB/InDesign), όλα τα Affinity, CorelDRAW, AutoCAD (DWG/DXF), Αρχιτεκτονικά/BIM, Fusion 360 & 3D CAD + Αληθινό Infinite-Zoom Vector.**
 > **Αντικαθιστά Microsoft Photos (`881 MB`) + Microsoft Paint (`417 MB`) = `1.30 GB` με μόλις `0.30 MB` και `0 MB` background RAM.**
 >
 > **created by [Nilly graphics (Sotiris Christos)](https://nillygraphics.com/)**
 
 ---
 
-## Γιατί NillyView Pro v2.0.0;
+## Γιατί NillyView Pro v2.0.1;
 
 | Λύση | Μέγεθος στον δίσκο | Background RAM | Adobe / Affinity / Corel | AutoCAD / BIM / Fusion 3D | Quick Edit & Export PDF |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | Microsoft Photos + Paint | **1,298 MB** | 80–250 MB | Όχι | Όχι | Δύο ξεχωριστά apps |
-| **NillyView Pro v2.0.0** | **~0.30 MB (1 EXE)** | **0 MB** | **AI, EPS, PSD/PSB, INDD, AF\*, CDR** | **DWG, DXF, F3D, STL, STEP, RVT, SKP, 3DM** | **Ναι (όλα σε 1!)** |
+| **NillyView Pro v2.0.1** | **~0.32 MB (1 EXE)** | **0 MB** | **AI, EPS, PSD/PSB, INDD, AF\*, CDR** | **DWG, DXF, F3D, STL, STEP, RVT, SKP, 3DM** | **Ναι (όλα σε 1!)** |
 
 ---
 
@@ -45,7 +45,7 @@
 
 ## Δυνατότητες (Design, Vector & Prepress Studio)
 
-- **Καθαρή Προβολή Vector (Χωρίς Pixel):** Στα vector αρχεία (`AI`, `EPS`, `SVG`, `CDR`, `AFDESIGN`, `AF`, `PDF`, `DWG`, `DXF`, `INDD`, `IDML`, `WMF`, `EMF`, `STEP`, `IGES`, `IFC`) δεν εφαρμόζεται ποτέ `pixelated` rendering, δεν εμφανίζονται ενδείξεις `px` / `MP` (εμφανίζεται `Vector` ή φυσικές διαστάσεις σε `mm`), και τα μικρά ενσωματωμένα previews (π.χ. `.cdr`) εξομαλύνονται με `HighQualityBicubic` anti-aliasing.
+- **Αληθινή Προβολή Vector (Μηδέν Pixel έως 3200% Zoom):** Τα `SVG`/`SVGZ` και `AutoCAD DXF` αποδίδονται με live απομονωμένη Shadow DOM SVG κάμερα (μαθηματικές καμπύλες Bezier 1:1 χωρίς pixel σε οποιοδήποτε zoom & περιστροφή), τα `Adobe .ai`/`.pdf` με Direct2D on-demand viewport tiling, ενώ `viewCanvas` & `overlayCanvas` μένουν `1×1` (4 bytes) εκτός επεξεργασίας για ελάχιστη RAM.
 - **Αστραπιαία Πλοήγηση Φακέλου & Drag-and-Drop:** `← / →`, Filmstrip (`F`), Slideshow (`F5`), Fullscreen (`F11`), 4 Φόντα (`B`), Zoom & Pan (`1` = 100%, `0`/`Space` = Fit), και άμεσο Drag & Drop για όλα τα 144+ formats.
 - **Prepress & EXIF Inspector (`I`):** Ζωντανό RGB Ιστόγραμμα, διαστάσεις εκτύπωσης `mm` / `cm` @ 300 DPI, τύπος decoder (π.χ. `AI-Vector`, `Corel-ZIP`, `AutoCAD-DXF`, `3D-CAD-Render`), και πλήρη EXIF κάμερας.
 - **Quick Edit (`E`) & Export (`Ctrl+S`):** Περιστροφή ±90° (`L`/`R`), Flip, Crop (`C`) με 7 αναλογίες, Color Eyedropper (`K` — HEX/RGB/CMYK), Βέλος/Πλαίσιο/Στυλό/Κείμενο/Privacy Blur, και εξαγωγή σε **WebP, JPG, PNG, Windows ICO (256px) & PDF** (100% τοπικά).
@@ -54,10 +54,10 @@
 
 ## Εγκατάσταση σε ΟΠΟΙΟΔΗΠΟΤΕ Windows 10/11 PC (1 Single-EXE · Χωρίς Admin)
 
-1. Κατέβασε το **`NillyView-Pro-v2.0.0-Windows.zip`** από τα [GitHub Releases](https://github.com/nillynp/nillyview-pro/releases) — περιέχει **μόνο 1 αρχείο: `NillyViewPro.exe`** (~306 KB, με ενσωματωμένο όλο το UI & εικονίδιο, 0 εξωτερικά DLLs!).
+1. Κατέβασε το **`NillyView-Pro-v2.0.1-Windows.zip`** από τα [GitHub Releases](https://github.com/nillynp/nillyview-pro/releases) — περιέχει **μόνο 1 αρχείο: `NillyViewPro.exe`** (~328 KB, με ενσωματωμένο όλο το UI & εικονίδιο, 0 εξωτερικά DLLs!).
 2. Άνοιξε με διπλό κλικ το **`NillyViewPro.exe`** (χωρίς Administrator):
    - Εγγράφει αυτόματα όλα τα **144+ formats** στα Windows (`Άνοιγμα με...` & `Προεπιλεγμένες Εφαρμογές`) και δημιουργεί συντομεύσεις σε Επιφάνεια Εργασίας & Start Menu.
-   - *(Για απεγκατάσταση: `NillyViewPro.exe --uninstall`. Για τον ανοιχτό κώδικα & build scripts υπάρχει και το `NillyView-Pro-v2.0.0-Portable.zip`.)*
+   - *(Για απεγκατάσταση: `NillyViewPro.exe --uninstall`. Για τον ανοιχτό κώδικα & build scripts υπάρχει και το `NillyView-Pro-v2.0.1-Portable.zip`.)*
 
 ---
 
