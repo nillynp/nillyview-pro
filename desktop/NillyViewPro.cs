@@ -30,8 +30,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyProduct("NillyView Pro")]
 [assembly: AssemblyCopyright("Copyright (c) Nilly graphics (Sotiris Christos)")]
-[assembly: AssemblyVersion("2.0.1.0")]
-[assembly: AssemblyFileVersion("2.0.1.0")]
+[assembly: AssemblyVersion("2.0.2.0")]
+[assembly: AssemblyFileVersion("2.0.2.0")]
 
 namespace NillyViewPro
 {
@@ -849,6 +849,22 @@ namespace NillyViewPro
                     string arg = (!string.IsNullOrEmpty(hex) && System.Text.RegularExpressions.Regex.IsMatch(hex, "^#[0-9A-Fa-f]{6}$")) ? ("--hex " + hex) : "";
                     if (calcExe != null)
                         try { Process.Start(new ProcessStartInfo(calcExe, arg) { WorkingDirectory = Path.GetDirectoryName(calcExe), UseShellExecute = true }); } catch { }
+                }
+                else if (string.Equals(app, "doc", StringComparison.OrdinalIgnoreCase))
+                {
+                    string docExe = FindSiblingExe("NillyDocPro", "NillyDocPro.exe");
+                    if (docExe != null && !string.IsNullOrEmpty(filePath) && File.Exists(filePath))
+                    {
+                        try
+                        {
+                            Process.Start(new ProcessStartInfo(docExe, "\"" + filePath + "\"") { WorkingDirectory = Path.GetDirectoryName(docExe), UseShellExecute = true });
+                            SendResponse(stream, 200, "OK", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("LAUNCHED"), null);
+                            return;
+                        }
+                        catch { }
+                    }
+                    SendResponse(stream, 404, "Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("NOT_INSTALLED"), null);
+                    return;
                 }
                 SendResponse(stream, 204, "No Content", null, null, null);
                 return;

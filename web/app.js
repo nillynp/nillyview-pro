@@ -1875,7 +1875,18 @@
       setTimeout(() => (state.fitMode ? renderStage(true) : applyStageTransform()), 40);
     });
 
-    el.btnToggleEdit.addEventListener('click', () => {
+    el.btnToggleEdit.addEventListener('click', async () => {
+      const curItem = state.items[state.currentIdx];
+      const isVectorDesign = !!(curItem && /\.(cdr|cdt|cmx|des|ai|ait|eps|epsf|epsi|svg|svgz|pdf)$/i.test(curItem.name || ''));
+      if (isVectorDesign && DESKTOP_MODE && SESSION_TOKEN && !state.editOpen) {
+        try {
+          const r = await fetch(`/api/open-sibling?t=${encodeURIComponent(SESSION_TOKEN)}&app=doc&i=${state.currentIdx}`, { method: 'POST' });
+          if (r.status === 200) {
+            showToast('↗ Άνοιγμα στο NillyDoc Pro Vector Studio (Πένα, Πινέλο, Χάρακες, CMYK/RGB)…', 3600);
+            return;
+          }
+        } catch (_) {}
+      }
       state.editOpen = !state.editOpen;
       el.editStrip.hidden = !state.editOpen;
       el.btnToggleEdit.classList.toggle('active', state.editOpen);
