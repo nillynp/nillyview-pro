@@ -1,13 +1,13 @@
 /* ============================================================================
  * NillyView Pro — Ultra-Light 62-Format Image, Camera RAW, SVG & PSD Studio
- * created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/
+ * created by Nilly graphics — https://nillygraphics.com/
  * Zero external libraries · Native Desktop WIC Bridge + Standalone Mobile PWA
  * ============================================================================ */
 
 (function () {
   'use strict';
 
-  const LS_THEME = 'nillyview_theme';
+
   const urlParams = new URLSearchParams(window.location.search);
   const DESKTOP_MODE = urlParams.get('desktop') === '1';
   const SESSION_TOKEN = urlParams.get('t') || '';
@@ -259,7 +259,7 @@
     document.documentElement.setAttribute('data-theme', t);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', t === 'light' ? '#FFFFFF' : '#16171A');
-    try { localStorage.setItem(LS_THEME, t); } catch (_) {}
+    
   }
 
   function applyBackdrop(idx) {
@@ -1701,9 +1701,7 @@
     if (el.btnOpenBatch) el.btnOpenBatch.hidden = false;
     if (el.btnOpenCalcColor) el.btnOpenCalcColor.hidden = false;
     el.btnDeleteRecycle.hidden = false;
-    fetch(`/api/suite-theme?t=${encodeURIComponent(SESSION_TOKEN)}`).then((r) => r.status === 200 ? r.text() : '').then((th) => {
-      if (th === 'light' || th === 'dark') applyTheme(th);
-    }).catch(() => {});
+
     setTimeout(() => {
       fetch(`/api/update-info?t=${encodeURIComponent(SESSION_TOKEN)}`).then((r) => r.ok ? r.json() : null).then((d) => {
         if (!d || !d.available || !d.latest) return;
@@ -1760,11 +1758,19 @@
   // ==========================================================================
   // EVENT BINDINGS
   // ==========================================================================
+  let savePreference = ()=>{};
   function bindEvents() {
-    try { applyTheme(localStorage.getItem(LS_THEME) || 'dark'); } catch (_) { applyTheme('dark'); }
+    applyTheme('dark');
+    savePreference = window.bindSuiteProfile({
+      desktop: DESKTOP_MODE, token: SESSION_TOKEN,
+      restore({theme,unit,mode,cover,changed}) {
+        if(document.documentElement.dataset.theme !== theme) applyTheme(theme);
+      }
+    });
     el.btnThemeToggle.addEventListener('click', () => {
       const cur = document.documentElement.getAttribute('data-theme');
       applyTheme(cur === 'light' ? 'dark' : 'light');
+      savePreference({theme:document.documentElement.dataset.theme});
     });
 
     const triggerOpen = async () => {

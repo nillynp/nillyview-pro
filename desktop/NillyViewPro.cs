@@ -1,6 +1,6 @@
 // ============================================================================
 // NillyView Pro — Native 144-Format Windows Image, RAW, Design, Affinity, Corel & CAD Host
-// created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/
+// created by Nilly graphics — https://nillygraphics.com/
 // Strictly C# 5 compatible (.NET Framework 4.x csc.exe — 0 external DLLs)
 // 0 MB background RAM when closed · 5-Tier Universal Image, Print & CAD Decoder Pipeline
 // ============================================================================
@@ -26,15 +26,16 @@ using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("NillyView Pro")]
-[assembly: AssemblyDescription("Ultra-lightweight 144+ Format Image, RAW, Design, Affinity, Corel & CAD Studio — created by Nilly graphics (Sotiris Christos)")]
-[assembly: AssemblyCompany("Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
+[assembly: AssemblyDescription("Ultra-lightweight 144+ Format Image, RAW, Design, Affinity, Corel & CAD Studio — created by Nilly graphics")]
+[assembly: AssemblyCompany("Nilly graphics — https://nillygraphics.com/")]
 [assembly: AssemblyProduct("NillyView Pro")]
-[assembly: AssemblyCopyright("Copyright (c) Nilly graphics (Sotiris Christos)")]
-[assembly: AssemblyVersion("2.0.2.0")]
-[assembly: AssemblyFileVersion("2.0.2.0")]
+[assembly: AssemblyCopyright("Copyright (c) Nilly graphics")]
+[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyFileVersion("2.1.0.0")]
 
 namespace NillyViewPro
 {
+    using NillyHub;
     static class Program
     {
         private static string _webRoot;
@@ -894,11 +895,22 @@ namespace NillyViewPro
                 uth.Start();
                 return;
             }
-            if (string.Equals(req.Path, "/api/suite-theme", StringComparison.OrdinalIgnoreCase))
+            if ((req.Path=="/api/profile" && (req.Method=="GET" || req.Method=="POST")) || (req.Path=="/api/account" && req.Method=="POST"))
             {
-                string th = ReadSuiteTheme();
-                if (!string.IsNullOrEmpty(th)) SendResponse(stream, 200, "OK", "text/plain", Encoding.ASCII.GetBytes(th), null);
-                else SendResponse(stream, 204, "No Content", null, null, null);
+                if (req.Path=="/api/account") {
+                    Interlocked.Increment(ref _activeBusyOps);
+                    try {
+                        if (!NillyHub.SuiteAccount.Open(!req.Query.ContainsKey("light"))) {
+                            SendResponse(stream,409,"Conflict","text/plain",Encoding.ASCII.GetBytes("busy"),null);
+                            return;
+                        }
+                    } finally {
+                        Interlocked.Exchange(ref _lastPingTicks,DateTime.UtcNow.Ticks);
+                        Interlocked.Decrement(ref _activeBusyOps);
+                    }
+                }
+                var state=NillyHub.SuiteAccount.State(req.Query,req.Path=="/api/profile" && req.Method=="POST",false);
+                SendResponse(stream,200,"OK","text/plain",Encoding.ASCII.GetBytes(state),null);
                 return;
             }
 
@@ -1023,20 +1035,6 @@ namespace NillyViewPro
             return null;
         }
 
-        private static string ReadSuiteTheme()
-        {
-            try
-            {
-                string p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"NillySuite\suite.theme");
-                if (File.Exists(p))
-                {
-                    string s = File.ReadAllText(p, Encoding.ASCII).Trim().ToLowerInvariant();
-                    if (s == "light" || s == "dark") return s;
-                }
-            }
-            catch { }
-            return null;
-        }
 
         private static void HandleSaveAs(TcpClient client, NetworkStream stream, HttpRequest req)
         {
@@ -1976,7 +1974,7 @@ namespace NillyViewPro
                     if (k != null)
                     {
                         k.SetValue("ApplicationName", "NillyView Pro");
-                        k.SetValue("ApplicationDescription", "Ultra-light 118+ Format Image, RAW, Design, Affinity, Corel, AutoCAD & Fusion Studio — created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/");
+                        k.SetValue("ApplicationDescription", "Ultra-light 118+ Format Image, RAW, Design, Affinity, Corel, AutoCAD & Fusion Studio — created by Nilly graphics — https://nillygraphics.com/");
                     }
                 }
                 using (RegistryKey supKey = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\NillyViewPro.exe\SupportedTypes"))
@@ -2022,7 +2020,7 @@ namespace NillyViewPro
                             Type scType = sc.GetType();
                             scType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { targetExe });
                             scType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, sc, new object[] { Path.GetDirectoryName(targetExe) });
-                            scType.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { "NillyView Pro — Image, RAW & PDF Studio | created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/" });
+                            scType.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { "NillyView Pro — Image, RAW & PDF Studio | created by Nilly graphics — https://nillygraphics.com/" });
                             scType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, sc, new object[] { iconRef });
                             scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
                             Marshal.FinalReleaseComObject(sc);

@@ -14,6 +14,7 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $exePath = Join-Path $root 'NillyViewPro.exe'
 $icoPath = Join-Path $root 'NillyViewPro.ico'
 $srcPath = Join-Path $root 'desktop\NillyViewPro.cs'
+$identity = Join-Path $root 'desktop\SharedAccount.cs'
 $decPath = Join-Path $root 'desktop\DesignCadDecoders.cs'
 
 Write-Host ''
@@ -29,6 +30,9 @@ Get-ChildItem -Path $root -Recurse -File -ErrorAction SilentlyContinue | Unblock
 
 # 2. Auto-compile NillyViewPro.exe on any Windows 10/11 PC if missing or older than source
 $needBuild = $ForceRebuild -or (-not (Test-Path $exePath)) -or ((Test-Path $srcPath) -and ((Get-Item $srcPath).LastWriteTimeUtc -gt (Get-Item $exePath).LastWriteTimeUtc)) -or ((Test-Path $decPath) -and ((Get-Item $decPath).LastWriteTimeUtc -gt (Get-Item $exePath).LastWriteTimeUtc))
+if ((Test-Path $identity) -and (Test-Path $exePath) -and (Get-Item $identity).LastWriteTimeUtc -gt (Get-Item $exePath).LastWriteTimeUtc) { $needBuild = $true }
+$newWeb = Get-ChildItem (Join-Path $root 'web') -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+if ($newWeb -and (Test-Path $exePath) -and $newWeb.LastWriteTimeUtc -gt (Get-Item $exePath).LastWriteTimeUtc) { $needBuild = $true }
 if ($needBuild) {
     $fxDir = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
     if (-not (Test-Path "$fxDir\csc.exe")) { $fxDir = 'C:\Windows\Microsoft.NET\Framework\v4.0.30319' }
@@ -37,8 +41,8 @@ if ($needBuild) {
     if (-not (Test-Path $csc)) { throw 'Δεν βρέθηκε ο .NET Framework 4.x C# compiler (csc.exe).' }
     Write-Host '  [1/3] Μεταγλώττιση self-contained NillyViewPro.exe (144+ Formats: Design, Affinity, Corel, CAD & 3D)...' -ForegroundColor Yellow
     $cscArgs = @(
-        '/nologo', '/target:winexe', '/optimize+', "/out:$exePath",
-        '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
+        '/noconfig', '/nologo', '/target:winexe', '/optimize+', "/out:$exePath",
+        '/r:System.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
         '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll',
         "/r:$fxDir\System.Runtime.WindowsRuntime.dll",
         "/r:$wpf\PresentationCore.dll", "/r:$wpf\WindowsBase.dll", "/r:$fxDir\System.Xaml.dll"
@@ -53,6 +57,7 @@ if ($needBuild) {
             $cscArgs += "/resource:$($_.FullName),web/$($_.Name)"
         }
     }
+    $cscArgs += @('/r:System.Security.dll', '/r:System.Core.dll', $identity)
     $cscArgs += $srcPath
     if (Test-Path $decPath) { $cscArgs += $decPath }
     & $csc @cscArgs

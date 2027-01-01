@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="NillyView Pro" />
-  <meta name="author" content="Nilly graphics (Sotiris Christos) — https://nillygraphics.com/" />
-  <meta name="description" content="NillyView Pro — Πανάλαφρος, ακαριαίος 118+ Format Image, Camera RAW, Adobe (AI/EPS/PSD/PSB/INDD), Affinity, CorelDRAW, AutoCAD (DWG/DXF) & Fusion 360 / 3D Viewer. created by Nilly graphics (Sotiris Christos)." />
+  <meta name="author" content="Nilly graphics — https://nillygraphics.com/" />
+  <meta name="description" content="NillyView Pro — Πανάλαφρος, ακαριαίος 118+ Format Image, Camera RAW, Adobe (AI/EPS/PSD/PSB/INDD), Affinity, CorelDRAW, AutoCAD (DWG/DXF) & Fusion 360 / 3D Viewer. nillygraphics.com." />
   <title>NillyView Pro — Design, RAW &amp; CAD Studio | Nilly graphics</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg?v=131" />
   <link rel="shortcut icon" href="./favicon.ico?v=131" />
@@ -16,6 +16,7 @@
   <link rel="manifest" href="./manifest.json?v=131" />
   <link rel="stylesheet" href="./style.css?v=138" />
   <link rel="stylesheet" href="./suite-controls.css?v=138" />
+  <meta name="referrer" content="no-referrer" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -25,10 +26,10 @@
         <button id="btnToggleFilmstrip" class="icon-btn" title="Λωρίδα εικόνων / Filmstrip (F)" aria-label="Filmstrip">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="15" x2="9" y2="20"/><line x1="15" y1="15" x2="15" y2="20"/></svg>
         </button>
-        <div class="brand" id="btnHomeLogo" title="NillyView Pro — created by Nilly graphics (Sotiris Christos)">
+        <div class="brand" id="btnHomeLogo" title="NillyView Pro — nillygraphics.com">
           <img src="./icon.svg?v=131" alt="" width="22" height="22" style="border-radius:5px;display:block;flex-shrink:0;" />
           <span class="brand-name">NillyView Pro</span>
-          <span class="brand-sub hide-xs">Design · RAW · CAD</span>
+          <span class="brand-sub hide-xs"></span>
         </div>
         <span id="imgFileName" class="doc-filename" title=""></span>
         <span id="imgQuickSpec" class="quick-spec" hidden></span>
@@ -96,6 +97,13 @@
         <button id="btnThemeToggle" class="icon-btn" title="Εναλλαγή Dark / Light" aria-label="Θέμα">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.05" y2="7.05"/><line x1="16.95" y1="16.95" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.05" y2="16.95"/><line x1="16.95" y1="7.05" x2="19.07" y2="4.93"/></svg>
         </button>
+        <div class="profile-wrap">
+          <button id="profileButton" aria-label="Λογαριασμός" aria-expanded="false" title="Λογαριασμός">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.6 20c.5-7.5 14.3-7.5 14.8 0"/></svg>
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m2 4 4 4 4-4"/></svg>
+          </button>
+          <div id="accountPanel" hidden><strong id="accountTitle">Επισκέπτης</strong><p id="accountHint">Μπορείς να εργαστείς χωρίς σύνδεση. Συνδέσου για να θυμάται η εφαρμογή το θέμα σου.</p><button id="accountAction" class="primary-btn">Σύνδεση ή εγγραφή</button></div>
+        </div>
       </div>
     </header>
 
@@ -208,15 +216,32 @@
         <!-- EMPTY / WELCOME VIEW -->
         <div id="emptyState" class="empty-state">
           <div class="empty-card">
-            <div class="empty-icon">
-              <img src="./icon.svg?v=131" width="58" height="58" alt="NillyView Pro" />
-            </div>
-            <h1>Άνοιξε εικόνα, Design, Affinity, Corel, CAD ή 3D</h1>
-            <p class="empty-sub">Υποστηρίζει <strong>144+ formats</strong> — Εικόνες &amp; 38 Camera RAW, <strong>Adobe</strong> (AI, EPS, PSD/PSB, InDesign, PDF), <strong>Affinity</strong> (όλα τα .af*), <strong>CorelDRAW</strong> (CDR, CMX, CPT), <strong>AutoCAD &amp; Αρχιτεκτονικά</strong> (DWG, DXF, RVT, SKP, 3DM, PLN, IFC) &amp; <strong>Fusion / 3D</strong> (F3D, STL, OBJ, 3MF, STEP, IGES, BLEND). 100% τοπικά.</p>
+            <svg class="stack" viewBox="0 0 260 155" aria-hidden="true">
+              <defs>
+                <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#fc8851"/><stop offset="1" stop-color="#ffce73"/></linearGradient>
+                <linearGradient id="lake" x2="0" y2="1"><stop stop-color="#87eff0"/><stop offset="1" stop-color="#33718a"/></linearGradient>
+                <clipPath id="slide"><rect x="61" y="24" width="138" height="106" rx="8"/></clipPath>
+              </defs>
+              <g transform="rotate(-16 120 90)"><rect x="33" y="28" width="137" height="99" rx="13" fill="#192b39" stroke="#468398"/><path d="M41 109V71l33-22 60 58Z" fill="#69dbea"/></g>
+              <g transform="rotate(15 145 80)"><rect x="85" y="23" width="139" height="103" rx="12" fill="#23362d" stroke="#729560"/><path d="M96 115L188 41l28 30v44" fill="#b5e751"/></g>
+              <rect x="54" y="17" width="152" height="120" rx="14" fill="#242833" stroke="#818998"/>
+              <g clip-path="url(#slide)">
+                <path fill="url(#sky)" d="M60 22h140v108H60z"/><circle cx="151" cy="62" r="21" fill="#fff3bf"/>
+                <path fill="#d36649" d="M60 79l57-27 21 21 33-15 29 24v24H60z"/>
+                <path fill="#51374d" d="M60 66l36-20 23 25 26 9 44-16 12 4v32H60z"/>
+                <path fill="url(#lake)" d="M60 89h140v42H60z"/>
+                <path fill="#25364b" d="M60 52l19 13 13 15 31 9H60zm143 14-21 7-14 11-27 6h62z"/>
+                <path fill="#112532" d="M60 85l21 8 21 15 25 5-23 4 5 15H60zm141 4-24 8-7 8-40 9 18 2-17 8-12 8h82z"/>
+                <path stroke="#fff1c4" stroke-linecap="round" d="M134 93h21m-32 4h18m-7 5h14m-30 4h13m-9 13h8"/>
+              </g>
+            </svg>
+            <h1>Άνοιξε ή σύρε μια εικόνα εδώ</h1>
+            <p class="empty-sub">Δες τις λεπτομέρειες, κάνε αλλαγές και εξήγαγε το αρχείο σου.</p>
             <div class="empty-actions">
-              <button id="btnEmptyOpen" class="primary-btn lg">Άνοιγμα Αρχείου</button>
-              <button id="btnEmptyPaste" class="secondary-btn lg">Επικόλληση (Ctrl+V)</button>
+              <button id="btnEmptyOpen" class="primary-btn lg"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 19V5h7l2 3h8v4M3 19l3-8h16l-3 8z"/></svg>Άνοιγμα αρχείου</button>
+              <button id="btnEmptyPaste" class="secondary-btn lg">Επικόλληση <kbd>Ctrl + V</kbd></button>
             </div>
+            <div class="formats" title="Εικόνες, φωτογραφίες RAW, αρχεία σχεδίασης, CAD και 3D"><span>JPG</span><span>PNG</span><span>RAW</span><span>PSD</span><span>SVG</span><span>PDF</span><span>CAD</span><span>3D</span></div>
           </div>
         </div>
 
@@ -267,11 +292,11 @@
 
     <!-- QUIET STUDIO STATUS FOOTER -->
     <footer class="studio-footer">
-      <span id="statusText">Έτοιμο · 144+ formats (Design, RAW, Affinity, Corel, AutoCAD &amp; Fusion) · 100% τοπικά</span>
+      <span id="statusText">Τοπική επεξεργασία</span>
       <span class="footer-links">
         <a href="https://nillygraphics.com/terms-and-conditions/el/#free-software" target="_blank" rel="noopener noreferrer" class="terms-link">Όροι &amp; Άδεια (MIT)</a>
         <span>·</span>
-        <a href="https://nillygraphics.com/" target="_blank" rel="noopener noreferrer" class="brand-credit">created by Nilly graphics (Sotiris Christos) — nillygraphics.com</a>
+        <a href="https://nillygraphics.com/" target="_blank" rel="noopener noreferrer" class="brand-credit">nillygraphics.com</a>
       </span>
     </footer>
   </div>
@@ -378,6 +403,7 @@
   <!-- TOAST -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script src="./suite-account.js"></script>
   <script src="./app.js?v=138"></script>
   <script src="./suite-controls.js?v=1"></script>
 </body>

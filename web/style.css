@@ -1,6 +1,6 @@
 /* ============================================================================
  * NillyView Pro — Prepress Darkroom Studio CSS (Twin of NillyDoc Pro)
- * created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/
+ * created by Nilly graphics — https://nillygraphics.com/
  * Ultra-minimal, zero-bloat, 100% responsive Desktop + Mobile PWA
  * ============================================================================ */
 
@@ -974,3 +974,32 @@ button { background: none; border: none; padding: 0; cursor: pointer; touch-acti
   }
   .img-stage { box-shadow: none !important; transform: none !important; }
 }
+
+:root{--topbar-h:62px;--footer-h:34px}
+.topbar{padding:0 18px;background:var(--chrome);overflow:visible;z-index:60}
+.topbar-right{gap:9px}
+.brand-name{font-size:16px;letter-spacing:-.3px}.brand-sub{display:none}
+.topbar .icon-btn,.topbar .text-btn{border-radius:10px;height:36px}
+.empty-state{overflow:auto;background:radial-gradient(ellipse at 50% 40%,var(--chrome),transparent 70%),var(--bg-well);padding:16px}
+.empty-card{margin:auto;max-width:680px;background:none;border:none;box-shadow:none;padding:0}
+.stack{width:clamp(135px,33vh,260px);filter:drop-shadow(0 14px 14px #0003);margin-bottom:20px}
+.empty-card h1{font-size:clamp(22px,3vw,32px);line-height:1.24;letter-spacing:-.8px;font-weight:650}
+.empty-sub{font-size:15px;margin-bottom:27px}
+.empty-actions button.lg{height:46px;padding:0 21px;display:inline-flex;align-items:center;justify-content:center;gap:10px;font-size:14px;font-weight:600;border-radius:12px;box-shadow:none}
+#btnEmptyPaste{background:var(--surface);border:1px solid var(--border-strong);color:var(--text)}
+#btnEmptyPaste:hover{background:var(--surface-hover)}
+.empty-actions kbd{font:12px var(--font-ui);color:var(--text-muted);border:1px solid var(--border-hover);padding:2px 6px;border-radius:5px}
+.formats{margin-top:32px;display:flex;justify-content:center;gap:7px;flex-wrap:wrap}
+.formats span{font-size:11px;letter-spacing:.55px;color:var(--text-muted);padding:4px 8px;border-radius:6px;border:1px solid var(--border-strong);font-weight:550}
+#statusText:before{content:"";display:inline-block;background:#afe04e;border-radius:50%;width:7px;height:7px;margin:0 9px 1px 3px}
+@media(max-width:780px){.topbar{padding:0 6px;gap:4px}.topbar-right{gap:2px}.topbar .hide-xs{display:none}#profileButton{padding:1px}.brand-name{font-size:14px}.topbar:has(#navControls:not([hidden])) .brand-name{display:none}}
+@media(max-width:480px){.formats{max-width:220px;margin:18px auto}.brand-name{display:none}.empty-actions button.lg{width:220px}}
+@media(max-height:520px){.stack{display:none}.empty-card h1{font-size:22px}.formats{margin-top:15px}.empty-sub{margin:4px 0 12px}}
+
+.profile-wrap{position:relative}
+#profileButton{display:flex;align-items:center;gap:6px;color:var(--text);padding:4px 7px;background:none;border:0;cursor:pointer;border-radius:10px}
+#profileButton svg:first-child{width:32px;height:32px;border-radius:50%;border:1px solid var(--border-hover);padding:4px;background:var(--surface)}
+#profileButton:is(:hover,[aria-expanded=true],.member){color:var(--accent)}
+#accountPanel{position:absolute;top:calc(100% + 10px);right:0;width:min(280px,90vw);border-radius:15px;border:1px solid var(--border-hover);background:var(--surface);box-shadow:var(--shadow-elevated);padding:18px;font-size:15px;white-space:normal}
+#accountHint{color:var(--text-muted);line-height:1.55;font-size:14px;margin:10px 0 16px}
+#accountAction{width:100%;height:38px;justify-content:center}

@@ -1,7 +1,7 @@
 {
   "name": "NillyView Pro — Image & RAW Studio",
   "short_name": "NillyView Pro",
-  "description": "Ultra-light minimal Image, RAW, SVG & PSD Viewer + Quick Editor. created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/",
+  "description": "Ultra-light minimal Image, RAW, SVG & PSD Viewer + Quick Editor. created by Nilly graphics — https://nillygraphics.com/",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#16171A",
